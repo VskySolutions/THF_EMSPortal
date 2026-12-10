@@ -142,6 +142,8 @@ export const userApi = {
   // and answers { totalCount, readyCount, errorCount, rows }; an import answers { import, rows }.
   // → { roles: [name], departments: [label] } — what a file's Role and Department cells may hold.
   importOptions: () => api.get("/api/admin/users/import/options").then(unwrap),
+  // The list's search and filters → { users: [import-file line], roles, departments, skippedCount }.
+  exportForImport: (params) => api.get("/api/admin/users/export", { params }).then(unwrap),
   checkImport: (payload) => api.post("/api/admin/users/import/check", payload).then(unwrap),
   import: (payload) => api.post("/api/admin/users/import", payload).then(unwrap),
   // params: { page, limit } — the tenant's imports, newest first.

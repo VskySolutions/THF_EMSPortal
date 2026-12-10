@@ -6,6 +6,7 @@ using EmsPortal.Api.Users;
 using EmsPortal.Application.Abstractions.Auditing;
 using EmsPortal.Application.Abstractions.Persistence;
 using EmsPortal.Application.Abstractions.Security;
+using EmsPortal.Application.Common;
 using EmsPortal.Domain.Entities;
 using EmsPortal.Domain.Enums;
 using EmsPortal.Shared.Contracts;
@@ -28,6 +29,7 @@ public sealed partial class UsersImportController : ControllerBase
 {
     private const int MaxRows = 500;
     private const int MaxContentLength = 1_000_000;
+    private const int MaxExportRows = 5000;
     private const string DepartmentOptionSetKey = "REMS.Department";
 
     private readonly IUserRepository _users;
@@ -87,6 +89,88 @@ public sealed partial class UsersImportController : ControllerBase
             .OrderBy(l => l, StringComparer.OrdinalIgnoreCase)
             .ToList();
         return Ok(ApiResponseFactory.Success(new UserImportOptions(roles, departments), "Options retrieved."));
+    }
+
+    /// <summary>
+    /// The tenant's users as lines of the import file, to be changed and loaded back with "update users that
+    /// already exist". Takes the Users list's search and filters, so what is listed is what is exported.
+    /// </summary>
+    [HttpGet("/api/admin/users/export")]
+    [RequirePermission(Permissions.UsersWrite)]
+    [ProducesResponseType<ApiResponse<UserExportResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Export(
+        [FromQuery] string? search = null,
+        [FromQuery] bool? isActive = null,
+        [FromQuery] string? name = null,
+        [FromQuery] string? email = null,
+        [FromQuery] string? phone = null,
+        [FromQuery] string? role = null,
+        [FromQuery] string? group = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (User.GetActiveTenantId() is not { } tenantId)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponseFactory.Forbidden("No active tenant for the caller."));
+        }
+
+        var (found, total) = await _users.ListAsync(
+            tenantId, search, isActive, name, email, phone, role, group,
+            new SortRequest(null, false), 1, MaxExportRows, cancellationToken);
+        if (total > MaxExportRows)
+        {
+            return BadRequest(ApiResponseFactory.Error(ApiErrorCodes.ValidationFailed, "Too many users to export.",
+                $"{total} users match; the most one export can hold is {MaxExportRows}. Narrow the list with a search or a filter."));
+        }
+
+        // An import refuses to update a Super Admin, so they are not put in the file.
+        var users = found.Where(u => !u.TenantRoles.Any(r => r.Role == UserRole.SuperAdmin)).ToList();
+
+        var roleNames = (await _roles.ListVisibleToTenantAsync(tenantId, cancellationToken))
+            .Select(r => r.Name)
+            .Where(n => !string.Equals(n, Roles.SuperAdmin, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var knownRoles = roleNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var departments = await ListDepartmentsAsync(tenantId, cancellationToken);
+        var departmentLabels = departments
+            .GroupBy(d => d.Value.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Label, StringComparer.OrdinalIgnoreCase);
+        var placements = (await _departments.ListForUsersAsync(users.Select(u => u.Id), cancellationToken))
+            .GroupBy(d => d.UserId)
+            .ToDictionary(g => g.Key, g => g.First().Department);
+
+        // The Role cell replaces a user's roles, so a role the import cannot name leaves the cell blank: left alone.
+        string? RolesOf(User user)
+        {
+            var held = user.TenantRoles.Where(r => r.TenantId == tenantId)
+                .Select(r => r.RoleEntity?.Name)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            return held.Count == 0 || held.Any(n => n is null || !knownRoles.Contains(n))
+                ? null
+                : string.Join("; ", held.OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+        }
+
+        var rows = users
+            .OrderBy(u => u.Person?.FirstName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(u => u.Person?.LastName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(u => u.Email, StringComparer.OrdinalIgnoreCase)
+            .Select(u => new UserExportRow(
+                u.MaconomyNumber,
+                u.Person?.FirstName,
+                u.Person?.LastName,
+                u.Email,
+                u.Person?.MobileNumber,
+                placements.TryGetValue(u.Id, out var code) && departmentLabels.TryGetValue(code.Trim(), out var label) ? label : null,
+                RolesOf(u),
+                u.IsActive ? "Active" : "Inactive"))
+            .ToList();
+
+        return Ok(ApiResponseFactory.Success(
+            new UserExportResponse(rows, roleNames, departments.Select(d => d.Label).OrderBy(l => l, StringComparer.OrdinalIgnoreCase).ToList(),
+                found.Count - users.Count),
+            "Users exported."));
     }
 
     private async Task<List<OptionSetItem>> ListDepartmentsAsync(Guid tenantId, CancellationToken cancellationToken)
@@ -726,7 +810,7 @@ public sealed partial class UsersImportController : ControllerBase
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
     private static partial Regex EmailPattern();
 
-    // Digits with the usual spacing and punctuation, an optional leading plus.
-    [GeneratedRegex(@"^\+?[0-9][0-9 ().\-]{4,}$")]
+    // Digits with the usual spacing and punctuation, after an optional plus or the bracket of "(201) 555-0123".
+    [GeneratedRegex(@"^[+(]?[0-9][0-9 ().\-]{4,}$")]
     private static partial Regex PhonePattern();
 }

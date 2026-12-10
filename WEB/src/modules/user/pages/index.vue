@@ -18,6 +18,12 @@
       <template #actions>
         <q-btn outline no-caps color="primary" icon="o_history" label="Import History" :to="{ name: 'user_imports' }" />
         <q-btn v-if="canCreate" outline no-caps color="primary" icon="o_upload_file" label="Import" @click="importOpen = true" />
+        <q-btn
+          v-if="canCreate" outline no-caps color="primary" icon="o_download" label="Export" :loading="exporting"
+          @click="exportUsers"
+        >
+          <q-tooltip>The listed users as the import file, to change and import back</q-tooltip>
+        </q-btn>
       </template>
     </app-list-header>
 
@@ -132,6 +138,7 @@ import AppColumnFilters from "components/common/AppColumnFilters.vue";
 import AppListHeader from "components/common/AppListHeader.vue";
 import UserCreateDrawer from "components/user/UserCreateDrawer.vue";
 import UserImportDialog from "components/user/UserImportDialog.vue";
+import { downloadUserExport, USER_IMPORT_MAX_ROWS } from "utils/userImportCsv";
 import TempPasswordDialog from "components/temp_password_dialog.vue";
 
 const route = useRoute();
@@ -190,6 +197,38 @@ watch([search, filters], reload, { deep: true });
 const formOpen = ref(false);
 const presetPersonId = ref(null);
 const importOpen = ref(false);
+
+// ---- Export ----
+// What is listed, every page of it, in the import's own file.
+const exporting = ref(false);
+const exportUsers = async () => {
+  exporting.value = true;
+  try {
+    const file = await userApi.exportForImport({
+      search: search.value || undefined,
+      isActive: typeof filters.isActive === "boolean" ? filters.isActive : undefined,
+      name: filters.fullName || undefined,
+      email: filters.email || undefined,
+      phone: filters.phoneNumber || undefined,
+      role: filters.roles || undefined,
+      group: filters.groups || undefined
+    });
+    const count = file?.users?.length || 0;
+    if (!count) {
+      notify.warning("No users to export.");
+      return;
+    }
+    await downloadUserExport(file);
+    notify.success(`${count} user${count === 1 ? "" : "s"} exported. Tick "Update users that already exist" when importing the file back.`);
+    if (count > USER_IMPORT_MAX_ROWS) {
+      notify.warning(`An import takes ${USER_IMPORT_MAX_ROWS} users a file. Split this one, or filter the list and export in parts.`);
+    }
+  } catch (err) {
+    notify.error(getApiErrorMessage(err));
+  } finally {
+    exporting.value = false;
+  }
+};
 
 const openCreate = (personId = null) => {
   presetPersonId.value = personId;
