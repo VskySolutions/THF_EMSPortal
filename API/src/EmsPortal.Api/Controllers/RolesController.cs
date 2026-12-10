@@ -123,7 +123,16 @@ public sealed class RolesController : ControllerBase
         var tenantNameOf = await TenantNamesAsync(page, cancellationToken);
         // Ordered after projecting, because two of the columns the list offers — Scope and Permissions —
         // only exist on the summary.
-        var summaries = ListSorts.Apply(page.Select(r => ToSummary(r, nameOf, tenantNameOf)), sortBy, descending);
+        var activeTenantId = User.GetActiveTenantId();
+        var holders = activeTenantId is { } tenantId
+            ? await _users.CountByTenantRoleAsync(tenantId, cancellationToken)
+            : new Dictionary<Guid, int>();
+        // A platform role and the working tenant's own roles can be held here; another tenant's cannot.
+        int? UsersOf(Role r) => activeTenantId is null || (r.TenantId is { } owner && owner != activeTenantId)
+            ? null
+            : holders.GetValueOrDefault(r.Id);
+        var summaries = ListSorts.Apply(
+            page.Select(r => ToSummary(r, nameOf, tenantNameOf) with { UserCount = UsersOf(r) }), sortBy, descending);
         return Ok(ApiResponseFactory.Success(summaries, "Roles retrieved."));
     }
 
@@ -134,6 +143,7 @@ public sealed class RolesController : ControllerBase
         .Add("isSystem", r => r.IsSystem, r => r.Name)
         .Add("scope", r => r.TenantName ?? "Platform", r => r.Name)
         .Add("permissionCount", r => r.PermissionCount, r => r.Name)
+        .Add("userCount", r => r.UserCount ?? -1, r => r.Name)
         .Add("createdBy", r => r.CreatedBy, r => r.Name)
         .Add("updatedBy", r => r.UpdatedBy, r => r.Name)
         .Add("createdOnUtc", r => r.CreatedOnUtc)

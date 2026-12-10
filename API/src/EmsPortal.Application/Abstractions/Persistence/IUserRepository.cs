@@ -54,6 +54,9 @@ public interface IUserRepository
     /// </summary>
     Task<IReadOnlyList<User>> ListByTenantRoleAsync(Guid tenantId, Guid roleId, CancellationToken cancellationToken = default);
 
+    /// <summary>How many users hold each role in a tenant: the people ListByTenantRoleAsync lists, inactive ones included. A role nobody holds is absent.</summary>
+    Task<IReadOnlyDictionary<Guid, int>> CountByTenantRoleAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Every active user assigned to <paramref name="tenantId"/>, whatever role they hold there. The
     /// role-blind sibling of <see cref="ListByTenantRolesAsync"/>, for the pickers that offer the whole

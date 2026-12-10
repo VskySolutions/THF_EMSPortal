@@ -71,8 +71,9 @@
         manage, on the right.
       </q-banner>
 
+      <!-- The definition takes 30% and the people holding the role 70%; one column on a narrow screen. -->
       <div class="row q-col-gutter-md">
-        <div class="col-12 col-md-7">
+        <div class="col-12 role-split__definition">
           <!-- Definition -->
           <q-card flat bordered class="role-card q-mb-md">
             <q-card-section class="row items-center q-gutter-sm">
@@ -121,7 +122,7 @@
           <role-permission-groups-panel v-if="role.canManage" :role-id="role.id" class="q-mb-md" />
         </div>
 
-        <div class="col-12 col-md-5">
+        <div class="col-12 role-split__users">
           <!-- Who holds it, in this tenant. -->
           <role-users-panel
             v-if="canManageMembers" :role-id="role.id" :role-name="role.name" class="q-mb-md"
@@ -404,5 +405,18 @@ onMounted(async () => {
 <style scoped>
 .role-card {
   border-radius: 12px;
+}
+/* The floor keeps the description editor usable when 30% of the page is narrower than that. */
+@media (min-width: 1024px) {
+  .row > .role-split__definition {
+    flex: 0 0 30%;
+    width: 30%;
+    min-width: 320px;
+  }
+  .row > .role-split__users {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
 }
 </style>

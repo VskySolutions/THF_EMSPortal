@@ -35,6 +35,14 @@
       @request="onRequest"
       @refresh="load"
     >
+      <!-- One line, capped: the whole text is on hover and on the role's own page. -->
+      <template #body-cell-description="cell">
+        <q-td :props="cell" class="ellipsis" style="max-width: 320px;">
+          {{ cell.value }}
+          <q-tooltip v-if="cell.value" max-width="420px">{{ cell.value }}</q-tooltip>
+        </q-td>
+      </template>
+
       <template #body-cell-isSystem="cell">
         <q-td :props="cell">
           <q-badge :color="cell.value ? 'blue-grey' : 'primary'">{{ cell.value ? "System" : "Custom" }}</q-badge>
@@ -146,6 +154,8 @@ const columns = [
     default: true
   },
   { name: "permissionCount", label: "Permissions", field: "permissionCount", align: "left", sortable: true, default: true, filterable: false },
+  // Who holds it in the tenant being worked in. Another tenant's role has no holders here, so no number.
+  { name: "userCount", label: "Users", field: (r) => r.userCount ?? "—", align: "left", sortable: true, default: true, filterable: false },
   ...auditColumns(),
   { name: "actions", label: "Actions", field: "actions", align: "left" }
 ];

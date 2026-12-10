@@ -1,46 +1,52 @@
 <template>
-  <q-card flat bordered class="role-users-panel">
-    <q-card-section class="row items-center q-gutter-sm">
-      <q-icon name="o_group" color="primary" size="sm" />
-      <div class="text-subtitle1 text-weight-medium">Users</div>
-      <app-info-tip
-        text="Everyone in this tenant holding the role. Somebody with no role here at all is not on the list: a role is how a person belongs to a tenant, so their first one is granted on the Users page."
-      />
-      <q-space />
-      <q-btn unelevated no-caps dense color="primary" icon="o_person_add" label="Add" @click="openAdd" />
-    </q-card-section>
-    <q-separator />
+  <div class="role-users-panel">
+    <!-- Everyone comes in one call, so the table pages, sorts and searches them here. -->
+    <app-data-table
+      page-key="role_users"
+      row-key="userId"
+      title="Users"
+      :rows="filteredMembers"
+      :columns="columns"
+      :loading="loading"
+      client-sort
+      default-sort-by="displayName"
+      :default-descending="false"
+      @refresh="load"
+    >
+      <template #actions>
+        <app-info-tip
+          text="Everyone in this tenant holding the role. Somebody with no role here at all is not on the list: a role is how a person belongs to a tenant, so their first one is granted on the Users page."
+        />
+        <q-input
+          v-model="search" dense outlined clearable debounce="200"
+          placeholder="Search name, email or role" class="role-users-panel__search"
+        >
+          <template #prepend><q-icon name="o_search" /></template>
+        </q-input>
+        <q-btn unelevated no-caps color="primary" icon="o_person_add" label="Add" @click="openAdd" />
+      </template>
 
-    <q-list separator>
-      <q-item v-for="member in members" :key="member.userId">
-        <q-item-section avatar><q-icon name="o_person" color="grey-7" /></q-item-section>
-        <q-item-section>
-          <q-item-label>
-            {{ member.displayName }}
-            <q-badge v-if="!member.isActive" color="grey" class="q-ml-xs">Inactive</q-badge>
-          </q-item-label>
-          <q-item-label caption>{{ captionFor(member) }}</q-item-label>
-        </q-item-section>
-        <q-item-section side>
+      <template #body-cell-isActive="cell">
+        <q-td :props="cell">
+          <q-badge :color="cell.value ? 'positive' : 'grey'">{{ cell.value ? "Active" : "Inactive" }}</q-badge>
+        </q-td>
+      </template>
+
+      <template #body-cell-actions="cell">
+        <q-td :props="cell">
           <!-- Their last role here IS their access to the tenant; ending that is a decision taken on their
                own page, where it says so. -->
           <q-btn
             flat round dense color="negative" icon="o_remove_circle_outline"
-            :disable="member.isOnlyRole" @click="removeMember(member)"
+            :disable="cell.row.isOnlyRole" @click="removeMember(cell.row)"
           >
             <q-tooltip>
-              {{ member.isOnlyRole ? "Their only role here — remove their access from the Users page" : "Remove" }}
+              {{ cell.row.isOnlyRole ? "Their only role here — remove their access from the Users page" : "Remove" }}
             </q-tooltip>
           </q-btn>
-        </q-item-section>
-      </q-item>
-      <q-item v-if="loading">
-        <q-item-section class="text-grey-6">Loading…</q-item-section>
-      </q-item>
-      <q-item v-else-if="!members.length">
-        <q-item-section class="text-grey-6">Nobody in this tenant holds this role.</q-item-section>
-      </q-item>
-    </q-list>
+        </q-td>
+      </template>
+    </app-data-table>
 
     <!-- Add Users dialog -->
     <q-dialog v-model="addOpen" persistent>
@@ -64,7 +70,7 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
-  </q-card>
+  </div>
 </template>
 
 <script setup>
@@ -72,6 +78,7 @@ import { ref, computed, watch } from "vue";
 import { roleApi, getApiErrorMessage } from "services/api";
 import { useNotify } from "composables/useNotify";
 import { useConfirm } from "composables/useConfirm";
+import AppDataTable from "components/common/AppDataTable.vue";
 import AppSelect from "components/common/AppSelect.vue";
 import AppInfoTip from "components/common/AppInfoTip.vue";
 
@@ -108,13 +115,25 @@ const load = async () => {
 
 watch(() => props.roleId, load, { immediate: true });
 
-// Email first, then what else they hold here — the context for deciding whether this role can go.
-const captionFor = (member) => {
-  const parts = [];
-  if (member.email) parts.push(member.email);
-  parts.push(member.otherRoles?.length ? `also ${member.otherRoles.join(", ")}` : "only role in this tenant");
-  return parts.join(" · ");
-};
+// What else they hold here is the context for deciding whether this role can go.
+const otherRolesOf = (member) => (member.otherRoles?.length ? member.otherRoles.join(", ") : "");
+
+const columns = [
+  { name: "displayName", label: "Name", field: "displayName", align: "left", sortable: true, default: true, userId: (r) => r.userId },
+  { name: "email", label: "Email", field: (r) => r.email || "", align: "left", sortable: true, default: true },
+  { name: "otherRoles", label: "Other Roles", field: otherRolesOf, align: "left", sortable: true, default: true },
+  { name: "isActive", label: "Status", field: "isActive", align: "left", sortable: true, default: true },
+  { name: "actions", label: "Actions", field: "actions", align: "left" }
+];
+
+// ---- Quick search ----
+const search = ref("");
+const filteredMembers = computed(() => {
+  const term = (search.value || "").trim().toLowerCase();
+  if (!term) return members.value;
+  return members.value.filter((m) =>
+    [m.displayName, m.email, ...(m.otherRoles || [])].some((v) => (v || "").toLowerCase().includes(term)));
+});
 
 // ---- Add ----
 const addOpen = ref(false);
@@ -174,12 +193,16 @@ const removeMember = async (member) => {
   }
 };
 
-defineExpose({ load, members, captionFor, openAdd, confirmAdd, removeMember, selectedToAdd });
+defineExpose({ load, members, openAdd, confirmAdd, removeMember, selectedToAdd });
 </script>
 
 <style scoped>
-/* Matches the definition card beside it, so the column reads as one set of cards. */
-.role-users-panel {
+/* Matches the definition card beside it, so the two read as one set of cards. */
+.role-users-panel :deep(.app-data-table) {
   border-radius: 12px;
+}
+.role-users-panel__search {
+  width: 240px;
+  max-width: 100%;
 }
 </style>

@@ -216,6 +216,16 @@ internal sealed class UserRepository : IUserRepository
             .OrderBy(u => u.DisplayName)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, int>> CountByTenantRoleAsync(
+        Guid tenantId, CancellationToken cancellationToken = default)
+        => await _dbContext.Users
+            .IgnoreQueryFilters()
+            .Where(u => !u.Deleted)
+            .SelectMany(u => u.TenantRoles.Where(r => !r.Deleted && r.TenantId == tenantId))
+            .GroupBy(r => r.RoleId)
+            .Select(g => new { RoleId = g.Key, Users = g.Select(r => r.UserId).Distinct().Count() })
+            .ToDictionaryAsync(g => g.RoleId, g => g.Users, cancellationToken);
+
     public async Task<IReadOnlyList<User>> ListActiveByTenantAsync(
         Guid tenantId, CancellationToken cancellationToken = default)
         // The same shape as ListByTenantRolesAsync without the role filter — holding ANY role in the

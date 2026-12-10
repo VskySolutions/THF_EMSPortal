@@ -44,7 +44,9 @@ public sealed record RoleSummary(
     string? CreatedBy,
     DateTime CreatedOnUtc,
     string? UpdatedBy,
-    DateTime UpdatedOnUtc);
+    DateTime UpdatedOnUtc,
+    // Holders in the caller's working tenant. Null for another tenant's role, which nobody here can hold.
+    int? UserCount = null);
 
 // ---- Role membership (who holds a role in a tenant) ----
 
