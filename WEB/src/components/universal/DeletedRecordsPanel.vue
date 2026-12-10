@@ -48,7 +48,7 @@
     </app-data-table>
 
     <!-- Two-step permanent delete dialog -->
-    <q-dialog v-model="confirmOpen">
+    <q-dialog v-model="confirmOpen" persistent>
       <q-card style="width: 360px; max-width: 92vw;">
         <q-card-section class="text-h6 text-negative">Permanently delete</q-card-section>
         <q-card-section class="q-pt-none">

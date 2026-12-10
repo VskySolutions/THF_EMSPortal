@@ -58,6 +58,12 @@ public sealed class MaconomyOptions
     public int FailuresBeforeDisable { get; set; } = 3;
 
     /// <summary>
+    /// When the nightly sync of the option lists fed from Maconomy runs: a cron expression, in UTC.
+    /// The default, 06:00 UTC, is the small hours across the United States.
+    /// </summary>
+    public string OptionSetSyncCron { get; set; } = "0 6 * * *";
+
+    /// <summary>
     /// Reads EVERY customer into memory once per <see cref="CustomerCacheSeconds"/>, so the client search
     /// makes no call at all. Off: only the customers the portal's requests name are held, and a search
     /// asks Maconomy.

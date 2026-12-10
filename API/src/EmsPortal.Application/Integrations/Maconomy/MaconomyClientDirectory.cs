@@ -190,7 +190,7 @@ public sealed class MaconomyClientDirectory : IMaconomyClientDirectory
             .SearchAsync(tenantId, text, limit: null, cancellationToken);
         return new MaconomyClientSearch(
             live.Customers
-                .Select(o => new MaconomyClientDetails(o.Value, o.Name, o.EntityType, o.EmailAddress, o.PhoneNumber, o.Industry))
+                .Select(o => new MaconomyClientDetails(o.Value, o.Name, o.EntityType, o.EmailAddress, o.PhoneNumber, o.Industry, o.AccountManagerNumber))
                 .ToList(),
             More: !live.Complete);
     }

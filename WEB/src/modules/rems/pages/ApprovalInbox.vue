@@ -221,7 +221,7 @@
 // the round each request is on now, with an Approver column and filter.
 import { ref, computed, watch, toRef, onMounted } from "vue";
 import { debounce } from "quasar";
-import { useRouter } from "vue-router";
+import { useRouter, useRoute } from "vue-router";
 import { remsApi, getApiErrorMessage } from "services/api";
 import { useNotify } from "composables/useNotify";
 import { useListTable } from "composables/useListTable";
@@ -250,6 +250,7 @@ import { maconomySyncLabel, maconomyJobSyncLabel } from "modules/rems/maconomySy
 import { useMaconomyJobSync } from "modules/rems/useMaconomyJobSync";
 
 const router = useRouter();
+const route = useRoute();
 const notify = useNotify();
 const fmt = useDateFormat();
 const auditColumns = useAuditColumns();
@@ -429,6 +430,11 @@ watch(rows, (list) => syncCounts(list.map((r) => r.remsId)));
 useFilterMemory(pageKey, seesTenant.value
   ? { roundStatus: toRef(filters, "roundStatus") }
   : { roundStatus: toRef(filters, "roundStatus"), status: toRef(filters, "status") });
+// The dashboard's Approvals link asks for the reader's undecided tasks, over what was remembered.
+if (!seesTenant.value && route.query.status) {
+  filters.status = route.query.status;
+  filters.roundStatus = null;
+}
 const reload = debounce(() => { pagination.value.page = 1; load(); }, 300);
 watch([search, filters], reload, { deep: true });
 

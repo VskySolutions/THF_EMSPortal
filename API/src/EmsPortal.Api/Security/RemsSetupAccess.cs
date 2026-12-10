@@ -34,14 +34,14 @@ internal static class RemsSetupAccess
 
     /// <summary>Everyone named on the request: its initiator, the CSE on it, and the admin reviewing it.</summary>
     public static bool IsParticipant(RemsRequest rems, Guid me)
-        => IsInitiator(rems, me) || rems.CSEId == me || rems.AdminAssignedToId == me;
+        => IsInitiator(rems, me) || rems.Client?.CSEId == me || rems.AdminAssignedToId == me;
 
     /// <summary>
     /// May complete the intake form for a client who has it and has not answered: the initiator, the CSE
     /// on the request, the REMS Admins and the elevated roles. Corrections after that are the admins'.
     /// </summary>
     public static bool CanCompleteIntake(ClaimsPrincipal user, RemsRequest rems, Guid me)
-        => IsElevated(user) || IsRemsAdmin(user) || IsInitiator(rems, me) || rems.CSEId == me;
+        => IsElevated(user) || IsRemsAdmin(user) || IsInitiator(rems, me) || rems.Client?.CSEId == me;
 
     /// <summary>May READ the setup.</summary>
     public static bool CanRead(ClaimsPrincipal user, RemsRequest rems, Guid me)
@@ -80,7 +80,7 @@ internal static class RemsSetupAccess
         if (RemsRequestStatuses.IsWithInitiator(rems.Status!.Value))
         {
             return IsInitiator(rems, me)
-                || (rems.CSEId == me && (initiatorHasCover || !RemsRequestStatuses.IsRework(rems.Status!.Value)))
+                || (rems.Client?.CSEId == me && (initiatorHasCover || !RemsRequestStatuses.IsRework(rems.Status!.Value)))
                 || (IsRemsAdmin(user) && (rems.Status!.Value == RemsRequestStatuses.Draft || RemsRequestStatuses.IsRework(rems.Status!.Value)));
         }
 
@@ -103,7 +103,7 @@ internal static class RemsSetupAccess
     /// </summary>
     public static Task<bool> CoverForWorkAsync(
         IRemsDelegationRepository delegations, RemsRequest rems, Guid me, CancellationToken cancellationToken)
-        => rems.CSEId == me && RemsRequestStatuses.IsRework(rems.Status!.Value)
+        => rems.Client?.CSEId == me && RemsRequestStatuses.IsRework(rems.Status!.Value)
             ? InitiatorHasCoverAsync(delegations, rems, cancellationToken)
             : Task.FromResult(false);
 

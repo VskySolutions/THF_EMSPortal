@@ -250,7 +250,8 @@ public sealed class MaconomyCustomerService : IMaconomyCustomerService
         return new MaconomyCustomerOption(
             text, number, specification6Name.Length > 0 ? specification6Name : null, entityType?.Code,
             Optional(record, MaconomyCustomerDataMapping.EmailField), Optional(record, MaconomyCustomerDataMapping.PhoneField), name,
-            numbers.IndustryOf(Value(record, MaconomyCustomerDataMapping.IndustryField))?.Code);
+            numbers.IndustryOf(Value(record, MaconomyCustomerDataMapping.IndustryField))?.Code,
+            Optional(record, MaconomyCustomerDataMapping.AccountManagerField));
     }
 
     public static MaconomyClientDetails ToDetails(IReadOnlyDictionary<string, string?> record, MaconomyNumberMap numbers)
@@ -260,7 +261,8 @@ public sealed class MaconomyCustomerService : IMaconomyCustomerService
             numbers.EntityTypeOf(Value(record, MaconomyCustomerDataMapping.EntityTypeField))?.Code,
             Optional(record, MaconomyCustomerDataMapping.EmailField),
             Optional(record, MaconomyCustomerDataMapping.PhoneField),
-            numbers.IndustryOf(Value(record, MaconomyCustomerDataMapping.IndustryField))?.Code);
+            numbers.IndustryOf(Value(record, MaconomyCustomerDataMapping.IndustryField))?.Code,
+            Optional(record, MaconomyCustomerDataMapping.AccountManagerField));
 
     private static string Value(IReadOnlyDictionary<string, string?> record, string field)
         => record.TryGetValue(field, out var value) ? (value ?? string.Empty).Trim() : string.Empty;

@@ -1,8 +1,10 @@
 <template>
-  <q-card flat bordered class="dashboard-widget" :class="{ 'dashboard-widget--fullscreen': fullscreen }">
+  <q-card flat bordered class="dashboard-widget" :class="{ 'dashboard-widget--fullscreen': fullscreen, 'dashboard-widget--collapsed': collapsed }">
     <!-- Header -->
     <q-card-section class="dashboard-widget__header row items-center no-wrap q-py-sm">
       <div class="text-subtitle1 text-weight-medium text-primary ellipsis">{{ title }}</div>
+      <!-- A count beside the title, for a widget that lists records. -->
+      <slot name="title-append" />
       <q-chip
         v-if="collapsed && alert"
         dense
@@ -21,10 +23,13 @@
         size="sm"
         color="primary"
         :icon="'o_open_in_new'"
-        :label="actionLabel"
+        :label="$q.screen.gt.xs ? actionLabel : undefined"
         :to="actionRoute"
         class="q-mr-xs"
-      />
+      >
+        <!-- On a phone the label gives its room to the title. -->
+        <q-tooltip v-if="$q.screen.xs">{{ actionLabel }}</q-tooltip>
+      </q-btn>
       <q-btn
         flat
         round
@@ -117,6 +122,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onEscape));
 <style scoped>
 .dashboard-widget { border-radius: 12px; height: 100%; display: flex; flex-direction: column; }
 .dashboard-widget__body { flex: 1 1 auto; }
+/* Collapsed, the card is its header only: it must not stretch to the height of its neighbour in the row. */
+.dashboard-widget--collapsed { height: auto; }
 .dashboard-widget--fullscreen {
   position: fixed;
   inset: 0;

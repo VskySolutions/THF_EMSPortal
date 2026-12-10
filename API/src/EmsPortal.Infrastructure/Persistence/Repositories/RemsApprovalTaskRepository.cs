@@ -111,8 +111,8 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
 
     public async Task<IReadOnlyList<Guid>> ListInboxCseIdsAsync(Guid approverId, Guid? tenantId, CancellationToken cancellationToken = default)
         => await InboxOf(approverId, tenantId)
-            .Where(t => t.Request!.CSEId != null)
-            .Select(t => t.Request!.CSEId!.Value)
+            .Where(t => t.Request!.Client!.CSEId != null)
+            .Select(t => t.Request!.Client!.CSEId!.Value)
             .Distinct()
             .ToListAsync(cancellationToken);
 
@@ -171,7 +171,7 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
         }
         if (query.CseUserId is { } cseId)
         {
-            tasks = tasks.Where(x => x.Request!.CSEId == cseId);
+            tasks = tasks.Where(x => x.Request!.Client!.CSEId == cseId);
         }
         if (!string.IsNullOrWhiteSpace(query.RemsNumber))
         {
@@ -302,7 +302,7 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
         var sorts = SortMap.For(withGraph, "updatedOnUtc")
             .Add("remsNumber", t => t.Request!.RemsNumber)
             .Add("client", t => t.Request!.Client!.Person != null ? t.Request!.Client!.Person.ClientDisplayName : t.Request!.Client!.LegalName, t => t.UpdatedOnUtc)
-            .Add("cse", t => actors.Where(a => a.Id == t.Request!.CSEId).Select(a => a.Name).FirstOrDefault(), t => t.UpdatedOnUtc)
+            .Add("cse", t => actors.Where(a => a.Id == t.Request!.Client!.CSEId).Select(a => a.Name).FirstOrDefault(), t => t.UpdatedOnUtc)
             .Add(
                 "roundStatus",
                 t => all.Any(o => o.REMSId == t.REMSId && o.RoundNumber == t.RoundNumber && o.Status == RemsApprovalTaskStatus.Rejected) ? 2
@@ -335,6 +335,80 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
             .Take(query.Limit)
             .ToListAsync(cancellationToken);
         return (items, total);
+    }
+
+    public async Task<RemsApprovalDashboard> GetDashboardAsync(RemsApprovalDashboardQuery query, CancellationToken cancellationToken = default)
+    {
+        const string open = RemsRequestStatuses.PendingApproval;
+        var me = query.UserId;
+        var all = _dbContext.RemsApprovalTasks;
+
+        // The same reading as the menu's Approvals number, so the card and the badge never disagree.
+        var mine = InboxOf(me, null).Where(t => t.Status == RemsApprovalTaskStatus.Pending && t.Request!.Status!.Value == open);
+        var mineCount = await mine.CountAsync(cancellationToken);
+        var mineRows = await mine
+            .OrderBy(t => t.CreatedOnUtc).ThenBy(t => t.Id)
+            .Take(query.Limit)
+            .Select(t => new
+            {
+                RemsId = t.REMSId,
+                t.Request!.RemsNumber,
+                Name = t.Request!.Client!.Person != null ? t.Request!.Client!.Person.ClientDisplayName : t.Request!.Client!.LegalName ?? string.Empty,
+                Suffix = t.Request!.Client!.Person != null ? t.Request!.Client!.Person.Suffix : null,
+                Maconomy = t.Request!.Client!.MaconomyCustomerNumber,
+                TaskId = (Guid?)t.Id,
+            })
+            .ToListAsync(cancellationToken);
+
+        var others = _dbContext.RemsRequests.Where(r => r.Status!.Value == open && !mine.Any(t => t.REMSId == r.Id));
+        if (query.TenantId is { } tenant)
+        {
+            others = others.Where(r => r.TenantId == tenant);
+        }
+        else if (query.RaisedOnly)
+        {
+            others = others.Where(r => r.CreatedById == me || r.OnBehalfOfUserId == me);
+        }
+        else
+        {
+            others = others.Where(r => r.CreatedById == me || r.OnBehalfOfUserId == me || r.AdminAssignedToId == me || r.Client!.CSEId == me);
+        }
+        var othersCount = await others.CountAsync(cancellationToken);
+        var otherRows = await others
+            .OrderBy(r => all.Where(t => t.REMSId == r.Id).Max(t => (DateTime?)t.CreatedOnUtc)).ThenBy(r => r.RemsNumber)
+            .Take(Math.Max(0, query.Limit - mineRows.Count))
+            .Select(r => new
+            {
+                RemsId = r.Id,
+                r.RemsNumber,
+                Name = r.Client!.Person != null ? r.Client!.Person.ClientDisplayName : r.Client!.LegalName ?? string.Empty,
+                Suffix = r.Client!.Person != null ? r.Client!.Person.Suffix : null,
+                Maconomy = r.Client!.MaconomyCustomerNumber,
+                TaskId = (Guid?)null,
+            })
+            .ToListAsync(cancellationToken);
+
+        // The round each listed request is on, read once: a handful of tasks per request.
+        var listed = mineRows.Concat(otherRows).ToList();
+        var ids = listed.Select(x => x.RemsId).ToList();
+        var tasks = await all
+            .Where(t => ids.Contains(t.REMSId))
+            .Select(t => new { t.REMSId, t.RoundNumber, t.Status, t.CreatedOnUtc })
+            .ToListAsync(cancellationToken);
+        var rounds = tasks
+            .GroupBy(t => t.REMSId)
+            .ToDictionary(g => g.Key, g => g.Where(t => t.RoundNumber == g.Max(x => x.RoundNumber)).ToList());
+
+        var rows = listed.Select(x =>
+        {
+            var round = rounds.GetValueOrDefault(x.RemsId);
+            return new RemsApprovalDashboardRow(
+                x.RemsId, x.RemsNumber, _maconomy.Name(x.Maconomy, x.Name), x.Suffix, x.TaskId,
+                round is { Count: > 0 } ? round.Min(t => t.CreatedOnUtc) : default,
+                round?.Count(t => t.Status == RemsApprovalTaskStatus.Approved) ?? 0,
+                round?.Count ?? 0);
+        }).ToList();
+        return new RemsApprovalDashboard(rows, mineCount, othersCount);
     }
 
     public Task<bool> IsApproverOnRequestAsync(Guid remsId, Guid userId, CancellationToken cancellationToken = default)

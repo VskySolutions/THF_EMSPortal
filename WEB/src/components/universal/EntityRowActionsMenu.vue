@@ -80,7 +80,7 @@
       </template>
     </app-form-drawer>
 
-    <q-dialog v-model="pdfOpen">
+    <q-dialog v-model="pdfOpen" persistent>
       <q-card style="min-width: 320px;">
         <q-card-section class="text-h6">Export to PDF</q-card-section>
         <q-card-section class="q-pt-none">

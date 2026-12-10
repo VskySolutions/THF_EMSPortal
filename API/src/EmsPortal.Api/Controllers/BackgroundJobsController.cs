@@ -371,6 +371,7 @@ public sealed class BackgroundJobsController : ControllerBase
             "MaconomyCustomerSyncJob" => ("Maconomy client sync", $"Client {Arg("clientId")}", tenantId),
             "MaconomyJobSyncJob" => ("Maconomy job sync", $"Request {Arg("remsId")}", tenantId),
             "MaconomyDocumentSyncJob" => ("Maconomy document upload", $"Request {Arg("remsId")}", tenantId),
+            "MaconomyOptionSetSyncJob" => ("Maconomy option lists sync", null, tenantId),
             "ReminderDispatchJob" => ("Reminder dispatch", null, tenantId),
             "StickyNoteExpiryJob" => ("Sticky note expiry", null, tenantId),
             _ => (Words(job.Type.Name), job.Method.Name, tenantId),

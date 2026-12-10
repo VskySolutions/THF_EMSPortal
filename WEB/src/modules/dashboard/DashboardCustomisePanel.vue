@@ -4,9 +4,11 @@
     side="right"
     bordered
     overlay
+    no-swipe-backdrop
     :width="360"
-    @update:model-value="$emit('update:modelValue', $event)"
+    @update:model-value="() => {}"
   >
+    <!-- Never closes by itself: a click outside, a swipe and Esc are ignored. Only the X closes it. -->
     <div class="column full-height">
       <!-- Header -->
       <div class="row items-center q-pa-md">

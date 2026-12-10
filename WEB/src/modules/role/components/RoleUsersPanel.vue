@@ -43,7 +43,7 @@
     </q-list>
 
     <!-- Add Users dialog -->
-    <q-dialog v-model="addOpen">
+    <q-dialog v-model="addOpen" persistent>
       <q-card style="min-width: 420px; max-width: 92vw;">
         <q-card-section class="text-h6">Add users to this role</q-card-section>
         <q-separator />

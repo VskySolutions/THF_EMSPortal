@@ -99,7 +99,9 @@ public sealed record RemsRequestListOptions(
     DateTime? UpdatedFromUtc = null,
     DateTime? UpdatedToUtc = null,
     /// <summary>Part of the request's number ("COP-12"). The Request ID box at the top of the filters.</summary>
-    string? RemsNumber = null);
+    string? RemsNumber = null,
+    /// <summary>The engagement's department, as a REMS.Department code.</summary>
+    string? Department = null);
 
 /// <summary>
 /// How many pool requests fall into each Admin Pool view, under the caller's visibility and the filters

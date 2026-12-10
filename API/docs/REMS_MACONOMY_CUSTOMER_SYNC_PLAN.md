@@ -43,6 +43,11 @@ Maconomy are never posted.
      onto the Person;
    - several matches: Failed, listing the numbers in the reason — the firm has to choose. Many of THF's
      customers share an email (218 of 410 in a live sample), so this case is real.
+
+   CHANGED 10 Dec 2026: portal clients may now share an email (the one-client-per-email rule was
+   removed), so a customer holding the email counts as a match only when its `name1` is also the name
+   the portal would send (any case, spacing ignored). Same email under another name is a different
+   customer and is created.
 3. Mark the row Syncing, then create the customer with the containers API's init-create then create
    sequence. The customer number is sent EMPTY; Maconomy's number series assigns it. The fields sent are
    `name1`, `electronicmailaddress`, `telephone`, specification 6 as the entity type NUMBER (the reverse of
@@ -167,7 +172,8 @@ row only.
 
 1. **Customer numbering.** Maconomy's number series assigns it. The portal sends the number empty and reads
    the generated one back from the create reply; the "availability check" from the original ask is dropped.
-2. **One email match.** Link the request to that customer; create nothing.
+2. **One email match.** Link the request to that customer; create nothing. NARROWED 10 Dec 2026: the
+   match must also carry the same name (section 1, step 2).
 3. **Approval and sync are standalone.** A sync that failed, or was off at approval, stays as it is. Start
    posts nothing by itself; an admin re-syncs by hand with Sync now once the sync is on.
 4. **Address.** None is sent. SUPERSEDED 12 Nov 2026: the mailing and physical addresses go on the card
@@ -272,6 +278,11 @@ added nobody.
 
 A CSE without a number is left out of both. The country check now reads the physical address: a place
 Maconomy's Country list lacks stops the sync and tells the user to ask the Maconomy administrator to add it.
+
+**Interchanged again, 30 Nov 2026 (user).** The two address rows above are swapped back to section 6:
+the mailing address is the card's own block (`name2`, `name3`, `postaldistrict`, `country`, `zipcode`),
+the one the contact company shares and the one the country check reads; the physical address goes in
+`customerremark20`, `21`, `23`, `24`, `25`. Customers already in Maconomy are not rewritten.
 
 **Contact persons** (`MaconomyContactPersonDataMapping`): rows of the table under the `contactcompanys`
 card whose `contactcompanynumber` is the customer number.

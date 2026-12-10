@@ -20,7 +20,7 @@
     <input ref="inputRef" type="file" :accept="accept" class="hidden" @change="onSelected">
 
     <!-- Crop dialog -->
-    <q-dialog v-model="cropOpen">
+    <q-dialog v-model="cropOpen" persistent>
       <q-card style="min-width: 360px; max-width: 90vw;">
         <q-card-section class="text-subtitle1 text-weight-medium">Crop image</q-card-section>
         <q-separator />

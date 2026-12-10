@@ -17,7 +17,11 @@
       <q-btn flat dense no-caps color="grey-7" label="Clear all" @click="$emit('clear')" />
     </div>
 
-    <q-drawer v-model="open" side="right" overlay bordered :width="width" class="app-filter-drawer column no-wrap">
+    <!-- Never closes by itself: a click outside, a swipe and Esc are ignored. The X and Done close it. -->
+    <q-drawer
+      :model-value="open" side="right" overlay bordered no-swipe-backdrop :width="width"
+      class="app-filter-drawer column no-wrap" @update:model-value="() => {}"
+    >
       <!-- Drag handle: resize the filter drawer (double-click resets); width persists until logout. -->
       <div class="app-filter-drawer__resizer" @mousedown="startResize" @dblclick="resetWidth" />
 

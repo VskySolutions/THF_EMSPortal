@@ -78,6 +78,12 @@ label in snake case (`tax_other`, `706`, `709`, `8752`, `plan_administration_and
 `nonchargeable_internal_it`, …). `BootstrapSeeder` adds the list to a catalog that lacks it and
 `TenantOptionSetSeeder` copies it to a new tenant; THF holds no tenant copy of any REMS list.
 
+**Re-coded 30 Nov 2026.** The codes above are history: every value is now THF's own abbreviation from
+their sheet (`AUP`, `AUDIT`, `1041-E`, `1120-C`, `EBP-ADMIN`, `M&A`, `HOLIDAY PARTY`, …), in
+`DefaultOptionSets` and, for lists that already existed, by the migration `RecodeRemsJobTypeValues`.
+Labels are unchanged, and specification 2 still takes the label. The job name takes the value since the
+same day: "{client name}-{Job Type value}-{Job Description}" (`MaconomyJobDataMapping.JobNameOf`).
+
 **`REMS.JobTypeId`**, the renamed `JobTemplateId` (same column, index `IX_REMS_JobTypeId`, foreign key
 `FK_REMS_OptionSetItems_JobTypeId`).
 

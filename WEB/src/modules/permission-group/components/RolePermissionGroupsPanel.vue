@@ -34,7 +34,7 @@
     </q-list>
 
     <!-- Add Groups dialog -->
-    <q-dialog v-model="addOpen">
+    <q-dialog v-model="addOpen" persistent>
       <q-card style="min-width: 420px; max-width: 92vw;">
         <q-card-section class="text-h6">Add permission groups</q-card-section>
         <q-separator />
@@ -53,7 +53,7 @@
     </q-dialog>
 
     <!-- Preview dialog: union of effective permissions, grouped by category. -->
-    <q-dialog v-model="previewOpen">
+    <q-dialog v-model="previewOpen" persistent>
       <q-card style="min-width: 460px; max-width: 92vw;">
         <q-card-section class="text-h6">Effective permissions</q-card-section>
         <q-separator />

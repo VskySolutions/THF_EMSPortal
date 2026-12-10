@@ -13,6 +13,13 @@ public sealed class RemsFormPayloadValidator
     public const string Individual = "individual";
     public const string Government = "government";
 
+    /// <summary>
+    /// Whether the form asks for billing information. Off for now: the mailing address is the billing
+    /// address, so none is owed and blocks already on a client pass unchecked. The browser's half is
+    /// <c>SHOW_BILLING_INFORMATION</c> in <c>WEB/src/modules/rems/remsFeatureFlags.js</c>.
+    /// </summary>
+    public static readonly bool AsksBillingInformation = false;
+
     /// <summary>How many places a client may be invoiced at.</summary>
     public const int MaxBillingAddresses = 10;
 
@@ -95,18 +102,21 @@ public sealed class RemsFormPayloadValidator
                 "billingAddresses", $"Give at most {MaxBillingAddresses} billing blocks."));
         }
 
-        if (payload.EffectiveBillingAddresses.Count == 0)
+        if (AsksBillingInformation)
         {
-            failures.Add(new ValidationFailure(
-                "billingAddresses",
-                "Billing information is required — give a name, an email address and an address for the invoice."));
-        }
+            if (payload.EffectiveBillingAddresses.Count == 0)
+            {
+                failures.Add(new ValidationFailure(
+                    "billingAddresses",
+                    "Billing information is required — give a name, an email address and an address for the invoice."));
+            }
 
-        // A trust or estate gives a phone number for whoever its invoice is addressed to; nobody else has to.
-        var billingPhone = entityType == TrustEstate;
-        for (var i = 0; i < payload.BillingAddresses.Count; i++)
-        {
-            ValidateBillingAddress(failures, $"billingAddresses[{i}]", payload.BillingAddresses[i], billingPhone);
+            // A trust or estate gives a phone number for whoever its invoice is addressed to; nobody else has to.
+            var billingPhone = entityType == TrustEstate;
+            for (var i = 0; i < payload.BillingAddresses.Count; i++)
+            {
+                ValidateBillingAddress(failures, $"billingAddresses[{i}]", payload.BillingAddresses[i], billingPhone);
+            }
         }
 
         // Optional like the rest of the spouse block, but checked when given — a mistyped address is

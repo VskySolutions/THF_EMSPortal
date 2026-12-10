@@ -426,6 +426,12 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("CSEId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CSESetByRemsId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ClientNumber")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -529,6 +535,10 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CSEId");
+
+                    b.HasIndex("CSESetByRemsId");
 
                     b.HasIndex("EntityTypeId");
 
@@ -1653,6 +1663,9 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsClosed")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsMaconomyOption")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsSystem")
                         .HasColumnType("bit");
 
@@ -1663,6 +1676,32 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Key")
                         .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("MaconomyContainer")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("MaconomyLastSyncResult")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("MaconomyLastSyncedOnUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("MaconomyRestriction")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("MaconomySourceTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MaconomyTextField")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("MaconomyValueField")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
@@ -2998,9 +3037,6 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
-                    b.Property<Guid?>("CSEId")
-                        .HasColumnType("uniqueidentifier");
-
                     b.Property<Guid>("ClientId")
                         .HasColumnType("uniqueidentifier");
 
@@ -3155,8 +3191,6 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
                     b.HasIndex("BillingManagerId");
 
                     b.HasIndex("BillingPeriodId");
-
-                    b.HasIndex("CSEId");
 
                     b.HasIndex("ClientId");
 
@@ -4432,6 +4466,16 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("EmsPortal.Domain.Entities.Client", b =>
                 {
+                    b.HasOne("EmsPortal.Domain.Entities.User", "CSE")
+                        .WithMany()
+                        .HasForeignKey("CSEId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("EmsPortal.Domain.Entities.RemsRequest", null)
+                        .WithMany()
+                        .HasForeignKey("CSESetByRemsId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("EmsPortal.Domain.Entities.OptionSetItem", "EntityType")
                         .WithMany()
                         .HasForeignKey("EntityTypeId")
@@ -4467,6 +4511,8 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("CSE");
 
                     b.Navigation("EntityType");
 
@@ -5034,11 +5080,6 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
                         .HasForeignKey("BillingPeriodId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("EmsPortal.Domain.Entities.User", "CSE")
-                        .WithMany()
-                        .HasForeignKey("CSEId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("EmsPortal.Domain.Entities.Client", "Client")
                         .WithMany("Requests")
                         .HasForeignKey("ClientId")
@@ -5128,8 +5169,6 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
                     b.Navigation("BillingManager");
 
                     b.Navigation("BillingPeriod");
-
-                    b.Navigation("CSE");
 
                     b.Navigation("Client");
 

@@ -13,7 +13,7 @@
   >
     <div v-if="!hasData" class="text-grey-6 q-pa-md text-center">No data</div>
     <div v-else class="role-dist">
-      <donut-chart :segments="segments" :center-label="`${total}`" />
+      <donut-chart :segments="segments" :center-label="`${total}`" :legend="false" />
       <ul class="role-dist__legend">
         <li
           v-for="seg in segments"

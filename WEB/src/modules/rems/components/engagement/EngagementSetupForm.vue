@@ -39,18 +39,18 @@
         />
 
         <!-- ── The two people who run it ────────────────────────────────────────────────────────── -->
-        <!-- Each is scoped to the ROLE of its own name. -->
+        <!-- Both offer every user except Tenant Admins and Super Admins. -->
         <app-select
           v-model="core.engagementExecutiveId" user-cards :options="executiveOptions" label="Engagement Executive"
           required class="col-12 col-sm-6" :readonly="!editable"
           :rules="[requiredRule('an Engagement Executive')]" :hint="executiveHint"
-          info="Lists users holding the &quot;Engagement Executive&quot; role, assigned on a user's page in Administration → Users."
+          info="Lists every active user except Tenant Admins and Super Admins."
         />
         <app-select
           v-model="core.billingManagerId" user-cards :options="billingManagerOptions" label="Billing Manager"
           required class="col-12 col-sm-6" :readonly="!editable"
           :rules="[requiredRule('a Billing Manager')]" :hint="billingManagerHint"
-          info="Lists users holding the &quot;Billing Manager&quot; role, assigned on a user's page in Administration → Users."
+          info="Lists every active user except Tenant Admins and Super Admins."
         />
 
         <!-- ── What it is worth ─────────────────────────────────────────────────────────────────── -->
@@ -801,11 +801,11 @@ const realizationRules = [
 ];
 
 // An empty picker means nobody holds the role; say which role so the fix is obvious.
-const seatHint = (options, role) => (options.length
+const seatHint = (options) => (options.length
   ? ""
-  : `Nobody holds the "${role}" role — assign it on a user's page in Administration → Users.`);
-const executiveHint = computed(() => seatHint(props.executiveOptions, "Engagement Executive"));
-const billingManagerHint = computed(() => seatHint(props.billingManagerOptions, "Billing Manager"));
+  : "No users to offer — add them in Administration → Users.");
+const executiveHint = computed(() => seatHint(props.executiveOptions));
+const billingManagerHint = computed(() => seatHint(props.billingManagerOptions));
 
 const toNum = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
 

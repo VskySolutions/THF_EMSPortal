@@ -19,7 +19,6 @@ public class RemsRequest : AuditableEntity
     /// <summary>REMS.Status option: the one workflow status.</summary>
     public Guid StatusId { get; set; }
     public Guid ClientId { get; set; }
-    public Guid? CSEId { get; set; }
     public Guid? AdminAssignedToId { get; set; }
     public Guid? OnBehalfOfUserId { get; set; }
 
@@ -83,7 +82,6 @@ public class RemsRequest : AuditableEntity
     public Client? Client { get; set; }
     public ClientContract? Contract { get; set; }
     public RemsRequest? CopiedFrom { get; set; }
-    public User? CSE { get; set; }
     public User? AdminAssignedTo { get; set; }
     public User? OnBehalfOfUser { get; set; }
     public User? InviteSentByUser { get; set; }

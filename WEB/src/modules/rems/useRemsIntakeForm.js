@@ -12,7 +12,7 @@ import {
 import { isBusinessEntityType, REMS_ENTITY_TYPE_TRUST_ESTATE } from "modules/rems/useRemsMeta";
 import { nameIssue } from "utils/personName";
 import { remsOptionCatalog } from "modules/rems/useRemsOptionCatalog";
-import { SHOW_MIDDLE_NAME } from "modules/rems/remsFeatureFlags";
+import { SHOW_MIDDLE_NAME, SHOW_BILLING_INFORMATION } from "modules/rems/remsFeatureFlags";
 
 // The client intake form's DATA, in one place — its shape, how a stored payload is read into it, how it
 // is written back out, and what still has to be filled in before it can be sent.
@@ -492,10 +492,10 @@ export function intakeIssues (payload, entityType) {
     out.push(`Mailing address ${addressIssue}`);
   }
   // Billing is now a whole answer in its own right, not an optional extra: where the invoice goes, and who
-  // it is addressed to, in one block.
-  const billing = payload.billingAddresses || [];
+  // it is addressed to, in one block. Not checked while its card is hidden: nobody could fix it.
+  const billing = SHOW_BILLING_INFORMATION ? (payload.billingAddresses || []) : [];
   const started = billing.filter(addressHasAnyContent);
-  if (!started.length) {
+  if (SHOW_BILLING_INFORMATION && !started.length) {
     out.push("Billing information is required — give a name, an email and an address for the invoice.");
   }
   const billingPhone = intakeBillingPhoneRequired(entityType);

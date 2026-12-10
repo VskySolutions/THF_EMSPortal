@@ -25,10 +25,14 @@ public class Client : AuditableEntity
     public Guid? EntityTypeId { get; set; }
     /// <summary>REMS.Industry option.</summary>
     public Guid? IndustryId { get; set; }
+    /// <summary>The Client Service Executive who owns the relationship: one per client, read by every request for them.</summary>
+    public Guid? CSEId { get; set; }
+    /// <summary>The request the CSE was chosen on, which alone may change it. Null when Maconomy named them.</summary>
+    public Guid? CSESetByRemsId { get; set; }
     public string? EIN { get; set; }
     public DateOnly? FiscalYearEnd { get; set; }
 
-    /// <summary>The channel the firm uses for this client. One email belongs to one client.</summary>
+    /// <summary>The channel the firm uses for this client. Clients may share one.</summary>
     public string? PrimaryEmail { get; set; }
     public string? PrimaryPhone { get; set; }
 
@@ -62,6 +66,7 @@ public class Client : AuditableEntity
     public Person? Person { get; set; }
     public OptionSetItem? EntityType { get; set; }
     public OptionSetItem? Industry { get; set; }
+    public User? CSE { get; set; }
     public OptionSetItem? ReferralSource { get; set; }
     public ICollection<ClientAddress> Addresses { get; set; } = new List<ClientAddress>();
     public ICollection<ClientContact> Contacts { get; set; } = new List<ClientContact>();

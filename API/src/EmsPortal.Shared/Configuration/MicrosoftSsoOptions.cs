@@ -8,11 +8,16 @@ namespace EmsPortal.Shared.Configuration;
 public sealed class MicrosoftSsoOptions
 {
     /// <summary>
-    /// Directory (tenant) ID of the organisation whose accounts may sign in. One tenant only: the multi-tenant
-    /// aliases (<c>common</c>, <c>organizations</c>, <c>consumers</c>) are refused, because they would let any
-    /// Microsoft account through as long as its email matched a user.
+    /// Whose accounts may sign in: one organisation's directory (tenant) ID, or <c>organizations</c> for work
+    /// and school accounts of any directory (narrow that with <see cref="AllowedTenantIds"/>). <c>common</c>
+    /// and <c>consumers</c> are refused: they admit personal Microsoft accounts.
     /// </summary>
     public string TenantId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// With <c>organizations</c>: the directory (tenant) IDs allowed to sign in. Empty admits every directory.
+    /// </summary>
+    public List<string> AllowedTenantIds { get; set; } = new();
 
     /// <summary>Application (client) ID of the app registration.</summary>
     public string ClientId { get; set; } = string.Empty;
@@ -35,7 +40,12 @@ public sealed class MicrosoftSsoOptions
     /// <summary>Entra's sign-in host. Only changes for national clouds.</summary>
     public string Instance { get; set; } = "https://login.microsoftonline.com";
 
-    private static readonly string[] MultiTenantAliases = { "common", "organizations", "consumers" };
+    private const string AnyOrganisation = "organizations";
+
+    private static readonly string[] PersonalAccountAliases = { "common", "consumers" };
+
+    /// <summary>True when accounts of more than one directory may sign in.</summary>
+    public bool IsMultiTenant => string.Equals(TenantId.Trim(), AnyOrganisation, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Why the feature is unavailable, or null when every required setting is present.</summary>
     public string? ConfigurationProblem
@@ -63,15 +73,20 @@ public sealed class MicrosoftSsoOptions
                 return $"Authentication:Microsoft:{string.Join(", ", missing)} not set.";
             }
 
-            if (MultiTenantAliases.Contains(TenantId.Trim(), StringComparer.OrdinalIgnoreCase))
+            if (PersonalAccountAliases.Contains(TenantId.Trim(), StringComparer.OrdinalIgnoreCase))
             {
-                return $"Authentication:Microsoft:TenantId must be your directory's tenant id, not '{TenantId.Trim()}'.";
+                return $"Authentication:Microsoft:TenantId must be a directory's tenant id or '{AnyOrganisation}', not '{TenantId.Trim()}'.";
+            }
+
+            if (AllowedTenantIds.FirstOrDefault(id => !Guid.TryParse(id, out _)) is { } notAnId)
+            {
+                return $"Authentication:Microsoft:AllowedTenantIds holds '{notAnId}', which is not a directory (tenant) id.";
             }
 
             return null;
         }
     }
 
-    /// <summary>The tenant-specific authority every Entra endpoint hangs off.</summary>
+    /// <summary>The authority every Entra endpoint hangs off: one directory's, or the any-organisation one.</summary>
     public string Authority => $"{Instance.TrimEnd('/')}/{TenantId.Trim()}";
 }

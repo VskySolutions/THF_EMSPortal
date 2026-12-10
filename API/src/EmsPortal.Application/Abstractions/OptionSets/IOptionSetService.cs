@@ -73,6 +73,12 @@ public static class OptionSetErrorCodes
 
     /// <summary>The value itself is one the application writes and reads back — see OptionSetItem.IsSystem.</summary>
     public const string SystemItem = "OPTION_SET_SYSTEM_ITEM";
+
+    /// <summary>The list is fed from Maconomy: its values, labels and Maconomy numbers come from there.</summary>
+    public const string MaconomyFed = "OPTION_SET_MACONOMY_FED";
+
+    /// <summary>The Maconomy source given for a list cannot be used: a name missing or malformed, a list that may not be fed.</summary>
+    public const string MaconomySource = "OPTION_SET_MACONOMY_SOURCE";
 }
 
 /// <summary>Business-rule violation while managing option sets; carries a stable <see cref="Code"/>.</summary>

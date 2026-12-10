@@ -3,7 +3,8 @@
     <!-- Common page header card: breadcrumb on the left, all actions on the right. -->
     <app-list-header :breadcrumbs="[{ label: 'Dashboard', icon: 'o_home' }]">
       <template #actions>
-        <q-btn-dropdown outline no-caps color="primary" :label="dateRangeLabel" icon="o_calendar_today">
+        <!-- The date range and the export read the admin widgets only; the four record lists are always "now". -->
+        <q-btn-dropdown v-if="hasAdminWidgets" outline no-caps color="primary" :label="dateRangeLabel" icon="o_calendar_today">
           <q-list>
             <q-item v-for="opt in DATE_RANGES" :key="opt.value" v-close-popup clickable @click="setDateRange(opt.value)">
               <q-item-section>{{ opt.label }}</q-item-section>
@@ -12,7 +13,7 @@
           </q-list>
         </q-btn-dropdown>
         <q-btn outline no-caps color="primary" icon="o_refresh" label="Refresh" :loading="anyLoading" @click="refreshAll" />
-        <q-btn-dropdown outline no-caps color="primary" icon="o_download" label="Export">
+        <q-btn-dropdown v-if="hasAdminWidgets" outline no-caps color="primary" icon="o_download" label="Export">
           <q-list>
             <q-item v-close-popup clickable @click="exportCsv">
               <q-item-section avatar><q-icon name="o_table_view" /></q-item-section>
@@ -46,9 +47,8 @@
       <div
         v-for="(widget, index) in layout.visibleWidgets.value"
         :key="widget.key"
-        class="col-12 col-md-6 col-lg-4"
         :draggable="customiseOpen"
-        :class="['dashboard-grid-item', { 'dashboard-grid-item--over': dragOverIndex === index, 'dashboard-grid-item--drag': dragIndex === index }]"
+        :class="[widget.cols || 'col-12 col-md-6 col-lg-4', 'dashboard-grid-item', { 'dashboard-grid-item--over': dragOverIndex === index, 'dashboard-grid-item--drag': dragIndex === index }]"
         @dragstart="onDragStart(index, $event)"
         @dragover.prevent="onDragOver(index)"
         @drop.prevent="onDrop(index)"
@@ -86,13 +86,17 @@ import DashboardCustomisePanel from "modules/dashboard/DashboardCustomisePanel.v
 import { usePreferences } from "composables/usePreferences";
 import { usePermissions, Permissions } from "composables/usePermissions";
 import { useDashboardLayout } from "composables/useDashboardLayout";
+import { SHOW_WORK_CARDS } from "modules/dashboard/widgets/registry";
 import { useNotify } from "composables/useNotify";
 import {
   useUserDashboard,
-  usePlatformDashboard
+  usePlatformDashboard,
+  useWorkDashboard
 } from "composables/useDashboardData";
+import { useAuthStore } from "stores/auth";
 
 const { has } = usePermissions();
+const auth = useAuthStore();
 const prefs = usePreferences("dashboard");
 const notify = useNotify();
 
@@ -124,10 +128,18 @@ const layout = useDashboardLayout(role);
 // ---- Data composables (instantiated once per category the role needs) ----
 const isTenantAdmin = role === "tenantAdmin" || role === "superAdmin";
 const isSuperAdmin = role === "superAdmin";
+const hasAdminWidgets = isTenantAdmin;
 const users = isTenantAdmin ? useUserDashboard(dateRange) : null;
 const platform = isSuperAdmin ? usePlatformDashboard(dateRange) : null;
 
-const sources = [users, platform].filter(Boolean);
+// Whose records the four work cards read: the tenant's for a Tenant Admin or Super Admin, the reader's
+// own for everybody else. The API scopes the approvals card the same way from the roles on the token.
+const seesTenant = computed(() => auth.roles.includes("SuperAdmin") || auth.roles.includes("TenantAdmin"));
+// An Admin's own requests are the ones they raised: the Created By Me view of My Requests.
+const ownership = computed(() => (!seesTenant.value && auth.roles.includes("Admin") ? "mine" : "all"));
+const work = SHOW_WORK_CARDS ? useWorkDashboard(ownership) : null;
+
+const sources = [users, platform, work].filter(Boolean);
 const anyLoading = computed(() => sources.some((s) => s.loading.value));
 
 // ---- Component resolution (lazy, cached per key) ----
@@ -147,9 +159,23 @@ const dataFor = (widget) => {
       return usersProps(widget.key);
     case "platform":
       return platformProps(widget.key);
+    case "work":
+      return workProps(widget.key);
     default:
       return {};
   }
+};
+
+const workProps = (key) => {
+  const card = work?.cards[key];
+  if (!card) return {};
+  return {
+    loading: card.loading.value,
+    error: card.error.value,
+    data: card.data.value,
+    seesTenant: seesTenant.value,
+    ownership: ownership.value
+  };
 };
 
 const usersProps = (key) => {
@@ -180,6 +206,7 @@ const retryFor = (widget) => {
   switch (widget.category) {
     case "users": return users?.refresh();
     case "platform": return platform?.refresh(true);
+    case "work": return work?.cards[widget.key]?.refresh();
     default: return undefined;
   }
 };
@@ -188,6 +215,7 @@ const retryFor = (widget) => {
 const customiseOpen = ref(false);
 
 const refreshAll = () => {
+  work?.refresh();
   users?.refresh();
   platform?.refresh(true);
 };

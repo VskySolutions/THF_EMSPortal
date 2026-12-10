@@ -379,8 +379,7 @@
             <q-tab-panels v-model="tab" keep-alive animated>
               <!-- ---------- Client Information ---------- -->
               <q-tab-panel name="client">
-                <!-- Entity Type, Industry and the CSE are the page's to save — the entity type and the
-                     CSE belong to the request's COP form record and the industry to its engagement. -->
+                <!-- Entity Type, Industry and the CSE are the page's to save. All three are kept on the client. -->
                 <client-information-fields
                   ref="clientFieldsRef"
                   v-model="clientForm"
@@ -1306,37 +1305,37 @@ const marketingRows = computed(() => [{ label: "Marketing", value: marketingLabe
 const commissionRows = computed(() => [{ label: "Commission", value: commissionLabels.value, wide: true }]);
 
 // ---- Load ----
-// Every people picker here is scoped to the ROLE of the same name, held on the user's own page.
+// The CSE picker is scoped to the ROLE of the same name, held on the user's own page. The Engagement
+// Executive and Billing Manager pickers offer every user except Tenant Admins and Super Admins.
 
 const toOptions = (rows) => (rows || []).map((r) => ({ label: r.name, value: r.id }));
 
 // The unscoped admin list is not fetched any more: it fed the "Assign to Admin" picker, and every picker
 // left here names the seat it fills.
 const loadPickers = async () => {
-  const [cse, execs, billing, policy] = await Promise.all([
+  const [cse, staff, policy] = await Promise.all([
     remsApi.admins(REMS_SEAT_ROLES.CSE).catch(() => []),
-    remsApi.admins(REMS_SEAT_ROLES.ENGAGEMENT_EXECUTIVE).catch(() => []),
-    remsApi.admins(REMS_SEAT_ROLES.BILLING_MANAGER).catch(() => []),
+    remsApi.staff().catch(() => []),
     remsApi.approvalPolicy().catch(() => null)
   ]);
   cseOptions.value = toOptions(cse);
-  executiveOptions.value = toOptions(execs);
-  billingManagerOptions.value = toOptions(billing);
+  executiveOptions.value = toOptions(staff);
+  billingManagerOptions.value = toOptions(staff);
   approvalPolicy.value = policy;
 };
 
-// A seat's picker offers the role's current holders; whoever is already IN the seat may have lost the
-// role since, and still has to read as a name rather than as an id. Commission keeps the bare list.
-const withCurrent = (options, current, role) => {
+// A seat's picker offers whoever may be put in it now; whoever is already IN the seat may have dropped
+// off that list since, and still has to read as a name rather than as an id. Commission keeps the bare list.
+const withCurrent = (options, current, note) => {
   if (!current?.id || options.some((o) => o.value === current.id)) return options;
-  const label = options.length ? `${current.name} (no longer an active ${role})` : current.name || current.id;
+  const label = options.length ? `${current.name} (${note})` : current.name || current.id;
   return [...options, { label, value: current.id }];
 };
-const cseChoices = computed(() => withCurrent(cseOptions.value, request.value?.cse, "CSE"));
+const cseChoices = computed(() => withCurrent(cseOptions.value, request.value?.cse, "no longer an active CSE"));
 const executiveChoices = computed(() =>
-  withCurrent(executiveOptions.value, engagement.value?.engagementExecutive, "Engagement Executive"));
+  withCurrent(executiveOptions.value, engagement.value?.engagementExecutive, "no longer offered"));
 const billingManagerChoices = computed(() =>
-  withCurrent(billingManagerOptions.value, engagement.value?.billingManager, "Billing Manager"));
+  withCurrent(billingManagerOptions.value, engagement.value?.billingManager, "no longer offered"));
 
 // ---- STATIC-APPROVAL-POLICY ----
 // The seats on this request approve at their own stage and may not also be paid commission, so the
@@ -1436,10 +1435,6 @@ const clientProblem = () => {
     }
   } else if (!clientForm.clientName?.trim()) {
     return "Give the client's name.";
-  }
-  // The save would refuse it; said here so the form never files a request it then has to take back.
-  if (clientFieldsRef.value?.emailHolder) {
-    return "That email belongs to a client already on file. Use that client, or give a different address.";
   }
   if (!clientForm.type) return "Choose how this referral relates to THF's records.";
   // The email, specifically.
@@ -1546,10 +1541,12 @@ const {
         : "The CSE and the Entity Type are saved together — choose an Entity Type under Client Information.";
     }
     if (clientUnsaved) return "The entity type is saved once the client above it is complete.";
-    await remsApi.saveForm(remsId.value, {
+    const screen = await remsApi.saveForm(remsId.value, {
       cseUserId: setupForm.cseUserId,
       entityType: setupForm.entityType
     });
+    // The CSE is the client's: where the server kept theirs, the box follows.
+    if (screen?.cse?.id && screen.cse.id !== setupForm.cseUserId) setupForm.cseUserId = screen.cse.id;
     return "";
   },
   // The client's trade.

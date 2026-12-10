@@ -161,6 +161,8 @@ public static class DependencyInjection
         // The request's files follow both: attachments once the customer is there, the CAF and purchase order once the job is.
         services.AddScoped<IMaconomyDocumentSyncQueue, Jobs.MaconomyDocumentSyncQueue>();
         services.AddScoped<Jobs.MaconomyDocumentSyncJob>();
+        // The nightly sync of the option lists fed from Maconomy.
+        services.AddScoped<Jobs.MaconomyOptionSetSyncJob>();
         return services;
     }
 

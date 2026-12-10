@@ -46,7 +46,6 @@ internal sealed class RemsRequestConfiguration : IEntityTypeConfiguration<RemsRe
         builder.HasOne(r => r.Status).WithMany().HasForeignKey(r => r.StatusId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(r => r.Client).WithMany(c => c.Requests).HasForeignKey(r => r.ClientId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(r => r.Contract).WithMany().HasForeignKey(r => r.ContractId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne(r => r.CSE).WithMany().HasForeignKey(r => r.CSEId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(r => r.AdminAssignedTo).WithMany().HasForeignKey(r => r.AdminAssignedToId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(r => r.OnBehalfOfUser).WithMany().HasForeignKey(r => r.OnBehalfOfUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(r => r.InviteSentByUser).WithMany().HasForeignKey(r => r.InviteSentByUserId).OnDelete(DeleteBehavior.Restrict);

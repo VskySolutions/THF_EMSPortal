@@ -48,6 +48,9 @@
       </template>
       <template #body-cell-maconomy="cell">
         <q-td :props="cell">
+          <q-badge v-if="cell.row.isMaconomyOption" outline color="primary" label="From Maconomy" class="q-mr-xs">
+            <q-tooltip>This list's values are read from Maconomy and kept in step nightly.</q-tooltip>
+          </q-badge>
           <!-- Only a list that already uses Maconomy numbers is counted. -->
           <template v-if="cell.row.maconomyNumberCount">
             <q-badge v-if="cell.row.maconomyMissingCount" color="orange-8" :label="`${cell.row.maconomyMissingCount} missing`">

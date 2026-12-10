@@ -1,5 +1,5 @@
 <template>
-  <q-dialog v-model="open">
+  <q-dialog v-model="open" persistent>
     <q-card style="min-width: 560px; max-width: 92vw;">
       <q-card-section class="row items-center bg-primary text-white">
         <q-icon name="o_visibility" size="22px" />

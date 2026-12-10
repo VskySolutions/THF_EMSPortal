@@ -1,12 +1,15 @@
 <template>
   <q-drawer
-    v-model="open"
+    :model-value="open"
     side="right"
     overlay
     bordered
+    no-swipe-backdrop
     :width="width"
     class="column no-wrap"
+    @update:model-value="() => {}"
   >
+    <!-- Never closes by itself: a click outside, a swipe and Esc are ignored. Only the X closes it. -->
     <div class="row items-center q-pa-md bg-primary text-white">
       <div class="text-h6">{{ title }}</div>
       <q-space />

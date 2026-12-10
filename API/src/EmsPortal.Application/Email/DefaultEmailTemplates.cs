@@ -206,6 +206,19 @@ public static class DefaultEmailTemplates
             <p><a href="{{SettingsLink}}">Open the Maconomy settings</a></p>
             """,
             new[] { "TenantName", "FailureCount", "ErrorMessage", "InstanceCode", "BaseUrl", "UserName", "DisabledOn", "SettingsLink" }),
+
+        new Definition(
+            EmailTemplateKey.MaconomyOptionListsSynced,
+            "Maconomy Option Lists Synced",
+            "Sent to the developer emails named on the tenant when the nightly sync of the option lists fetched from Maconomy changed a list or could not read one.",
+            "Maconomy option lists for {{TenantName}}: {{Outcome}}",
+            """
+            <p>The nightly sync of the option lists fetched from Maconomy ran for <strong>{{TenantName}}</strong> on {{RunOn}}.</p>
+            {{Details}}
+            <p>A value Maconomy no longer has is hidden in the portal, never deleted. A list that failed was left exactly as it was.</p>
+            <p><a href="{{OptionSetsLink}}">Open Option Sets</a></p>
+            """,
+            new[] { "TenantName", "Outcome", "RunOn", "Details", "OptionSetsLink" }),
     }.ToDictionary(d => d.Key);
 
     /// <summary>All template definitions, in key order.</summary>

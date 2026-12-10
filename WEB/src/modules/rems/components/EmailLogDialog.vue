@@ -1,5 +1,5 @@
 <template>
-  <q-dialog v-model="open">
+  <q-dialog v-model="open" persistent>
     <q-card style="width: 560px; max-width: 92vw;">
       <q-card-section class="row items-center no-wrap">
         <div>
@@ -92,7 +92,7 @@
 
   <!-- The message as the client received it, read from what was stored at send rather than re-rendered from
        the template: the sender may rewrite any of it in the compose dialog. -->
-  <q-dialog v-model="previewOpen">
+  <q-dialog v-model="previewOpen" persistent>
     <q-card class="preview-card">
       <q-card-section class="row items-center no-wrap">
         <div class="col">

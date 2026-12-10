@@ -34,7 +34,7 @@
       </template>
     </app-data-table>
 
-    <q-dialog v-model="viewOpen" :maximized="$q.screen.lt.md">
+    <q-dialog v-model="viewOpen" persistent :maximized="$q.screen.lt.md">
       <q-card class="import-view">
         <q-card-section class="row items-center bg-primary text-white">
           <q-icon name="o_upload_file" size="22px" />

@@ -1,11 +1,13 @@
 <template>
   <q-drawer
-    v-model="open"
+    :model-value="open"
     side="right"
     overlay
     bordered
+    no-swipe-backdrop
     :width="currentWidth"
     class="app-form-drawer column no-wrap"
+    @update:model-value="ignoreOutsideClose"
   >
     <!-- Drag handle: resize the drawer; the chosen width persists until logout. -->
     <div class="app-form-drawer__resizer" @mousedown="startResize" @dblclick="resetWidth" />
@@ -77,7 +79,7 @@ const { width: currentWidth, startResize, resetWidth } = useDrawerResize({
   getMax: () => Math.round(viewportWidth() * 0.95)
 });
 
-// Any user-initiated close (Cancel, X, backdrop click, ESC) routes through this setter, so the draft is
+// Every close (Cancel, X, the parent after a save) routes through this setter, so the draft is
 // always cleared and `cancel` always fires — letting parents reset their form state.
 const open = computed({
   get: () => props.modelValue,
@@ -86,6 +88,9 @@ const open = computed({
     if (!val) handleClose();
   }
 });
+
+// What the drawer itself asks for (backdrop click, Esc, route change) is not a reason to lose the form.
+const ignoreOutsideClose = () => {};
 
 const handleClose = () => {
   clearDraft();

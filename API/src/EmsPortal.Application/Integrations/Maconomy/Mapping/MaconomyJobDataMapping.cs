@@ -83,7 +83,7 @@ public static class MaconomyJobDataMapping
         };
         // A person without a Maconomy Number is left out (user, 13 Nov 2026).
         Put(values, ProjectManagerField, request.EngagementExecutive?.MaconomyNumber);
-        Put(values, AccountManagerField, request.CSE?.MaconomyNumber);
+        Put(values, AccountManagerField, request.Client?.CSE?.MaconomyNumber);
         Put(values, BillingManagerField, request.BillingManager?.MaconomyNumber);
         var recipients = CommissionRecipientsOf(request);
         for (var i = 0; i < recipients.Count; i++)
@@ -159,7 +159,7 @@ public static class MaconomyJobDataMapping
             }
         }
         Look("Engagement Executive", request.EngagementExecutive);
-        Look("CSE", request.CSE);
+        Look("CSE", request.Client?.CSE);
         Look("Billing Manager", request.BillingManager);
         foreach (var split in CommissionRecipientsOf(request))
         {
@@ -233,13 +233,13 @@ public static class MaconomyJobDataMapping
     }
 
     /// <summary>
-    /// "{client name}-{Job Type label}-{Job Description}", the format the user set on 13 Nov 2026; a blank
-    /// part is skipped. Needs the job type loaded.
+    /// "{client name}-{Job Type value}-{Job Description}": the job type by its value, THF's abbreviation
+    /// ("AUP"), not its label (user, 30 Nov 2026). A blank part is skipped. Needs the job type loaded.
     /// </summary>
     public static string JobNameOf(RemsRequest request)
     {
         var client = request.Client is { } c ? ClientNameOf(c) : string.Empty;
-        var parts = new[] { client, request.JobType?.Label?.Trim(), request.JobDescription?.Trim() };
+        var parts = new[] { client, request.JobType?.Value?.Trim(), request.JobDescription?.Trim() };
         return string.Join("-", parts.Where(p => !string.IsNullOrEmpty(p)));
     }
 
@@ -305,7 +305,7 @@ public static class MaconomyJobDataMapping
         new MaconomyFieldMapping(Setup, "Service Line", TemplateField, "Template Job No.",
             "The line's Maconomy number where one is set under Option Sets → REMS Service Line, else the Maconomy template job named as the line's label. With no match the sync stops, and Sync job now asks which template to use."),
         new MaconomyFieldMapping(Setup, "Job Type", JobTypeField, "Specification 2",
-            "The value's label, as Maconomy's job type list names it, or its Maconomy number where one is set under Option Sets → REMS Job Type. The label is also part of the job name."),
+            "The value's label, as Maconomy's job type list names it, or its Maconomy number where one is set under Option Sets → REMS Job Type. The job name takes the value (the abbreviation), not the label."),
         new MaconomyFieldMapping(Setup, "Job Description", NameField, "Job Name", "The last part of the job name. Left off when blank."),
         new MaconomyFieldMapping(Setup, "Engagement Executive", ProjectManagerField, "Project Manager No.", PersonRule),
         new MaconomyFieldMapping(Setup, "Billing Manager", BillingManagerField, "Employee 6", PersonRule),
@@ -346,7 +346,7 @@ public static class MaconomyJobDataMapping
             "The same date the GCS card shows as PO Ending Date."),
 
         new MaconomyFieldMapping(NotOnAForm, "Job name", NameField, "Job Name",
-            "Client name-Job Type-Job Description, the description left off when blank: a person as \"Last First\", an organisation by its legal name, a Maconomy-picked client as Maconomy names it."),
+            "Client name-Job Type value-Job Description (Smith John-AUP), the description left off when blank: a person as \"Last First\", an organisation by its legal name, a Maconomy-picked client as Maconomy names it."),
         new MaconomyFieldMapping(NotOnAForm, "Customer", CustomerField, "Customer No.",
             "The client's Maconomy client number, from the customer sync or the Maconomy client picked on the request. Without one the request is not eligible."),
         new MaconomyFieldMapping(NotOnAForm, "CSE (Client Information)", AccountManagerField, "Account Manager No.", PersonRule),

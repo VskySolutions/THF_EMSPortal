@@ -223,7 +223,7 @@
         :readonly="fieldLocked('customerEmail')"
         :error="!!emailError" :error-message="emailError"
         @update:model-value="onFieldTyped('customerEmail', $event)"
-        @blur="onEmailLeft"
+        @blur="commitField('customerEmail')"
       >
         <template v-if="lockNote('customerEmail')" #append>
           <q-icon name="o_lock" size="18px" color="grey-6" class="rf-note">
@@ -254,19 +254,6 @@
         label="Client Phone Number" :class="contactCols" :readonly="fieldLocked('customerMobileNumber')"
         @update:model-value="onFieldTyped('customerMobileNumber', $event)"
         @blur="commitField('customerMobileNumber')"
-      />
-    </div>
-
-    <!-- An email belongs to one client, so whoever already holds it is offered instead. -->
-    <div v-if="emailHolder" class="cif-onfile">
-      <q-icon name="o_error_outline" size="18px" />
-      <span>
-        <app-name-with-suffix :name="emailHolder.name" :suffix="emailHolder.suffix" />
-        is already on file with this email, and an email belongs to one client.
-      </span>
-      <q-btn
-        flat dense no-caps size="sm" color="primary" label="Use this client"
-        @click="pickClient(emailHolder)"
       />
     </div>
 
@@ -326,9 +313,9 @@
       <!-- The Client Service Executive. -->
       <app-select
         user-cards :model-value="cseUserId" :options="cseOptions" label="CSE" required
-        class="col-12 col-sm-6 col-md-4" :readonly="setupReadonly" :clearable="false" :hint="cseHint"
+        class="col-12 col-sm-6 col-md-4" :readonly="cseReadonly" :clearable="false" :hint="cseFieldHint"
         :error="attempted && !cseUserId" error-message="Choose a CSE."
-        info="Users holding the &quot;CSE&quot; role, assigned on a user's page in Administration → Users. The CSE owns the client relationship and becomes an approver on this request's engagement."
+        info="Users holding the &quot;CSE&quot; role, assigned on a user's page in Administration → Users. The CSE owns the client relationship and approves every request for the client. It is kept on the client: one already on file brings theirs."
         @update:model-value="$emit('update:cseUserId', $event)"
       />
     </div>
@@ -669,15 +656,50 @@ const onIndustryPicked = (value) => {
   emit("update:industry", value);
 };
 
-// Maconomy holds the customer's industry in specification 1, sent here as a REMS.Industry code. It is
+// The client's industry, off their record or Maconomy's specification 1, as a REMS.Industry code. It is
 // taken when it is a trade this tenant offers under the entity type; otherwise the field is left as it was.
-const applyMaconomyIndustry = (customer, entityType) => {
-  const code = customer?.industry;
-  if (!code || code === props.industry) return;
+let industryFromPick = false;
+const applyClientIndustry = (client, entityType) => {
+  const code = client?.industry;
+  if (!code) return;
   if (!props.industryOptions.some((o) => o.value === code)) return;
   if (!industryFits(entityType || null, code)) return;
-  onIndustryPicked(code);
+  industryFromPick = true;
+  if (code !== props.industry) onIndustryPicked(code);
 };
+
+// ---- The CSE ----
+// The CSE is the client's. One on their record, or named by Maconomy, is shown and locked; a client
+// without one leaves the box to the user.
+const pickedCseLocked = ref(null);
+let cseFromPick = false;
+const cseLocked = computed(() => pickedCseLocked.value ?? !!props.saved?.isCseLocked);
+// A lock with nothing in the box would leave the request without a CSE, so it holds only once there is one.
+const cseReadonly = computed(() => props.setupReadonly || (cseLocked.value && !!props.cseUserId));
+const applyClientCse = (client) => {
+  if (props.setupReadonly) return;
+  pickedCseLocked.value = !!client?.isCseLocked;
+  if (client?.cseUserId) {
+    cseFromPick = true;
+    if (client.cseUserId !== props.cseUserId) emit("update:cseUserId", client.cseUserId);
+  } else if (cseFromPick) {
+    // The last client's CSE does not stay behind on the next one.
+    cseFromPick = false;
+    emit("update:cseUserId", null);
+  }
+};
+const cseFieldHint = computed(() => {
+  if (props.setupReadonly) return props.cseHint;
+  if (cseLocked.value) {
+    return isMaconomyClient.value
+      ? "The client's CSE. It is changed in Maconomy, not here."
+      : "The client's CSE, from their record. This request cannot change it.";
+  }
+  if (linkedClient.value && !props.cseUserId) {
+    return "This client has no CSE yet. The one chosen here is saved to their record.";
+  }
+  return props.cseHint;
+});
 
 // ---- The name ----
 // The composed name the rest of the platform identifies this request by. `kind` is passed by a caller
@@ -765,15 +787,11 @@ const lockNote = (key) => {
     : "";
 };
 
-// Whoever already holds the email typed for a NEW client, which the save would refuse.
-const emailHolder = ref(null);
-
 // What is typed into a linked client's blank is handed over on LEAVING the box. The first value saved
 // is the one their record keeps, so auto-save must not catch it half-typed.
 const fieldDraft = reactive({ customerEmail: null, customerMobileNumber: null, clientNameSuffix: null });
 const fieldValue = (key) => fieldDraft[key] ?? model[key] ?? "";
 const onFieldTyped = (key, value) => {
-  if (key === "customerEmail") emailHolder.value = null;
   if (linkedClient.value) fieldDraft[key] = value ?? "";
   else model[key] = value ?? "";
 };
@@ -834,39 +852,15 @@ const hasEmail = computed(() => !!String(fieldValue("customerEmail")).trim());
 const emailError = computed(() => {
   // Not an error to type a way out of: the notice under the fields says where the address is added.
   if (isMaconomyClient.value) return "";
-  if (emailHolder.value) return "A client is already on file with this email address.";
   return props.attempted && !hasEmail.value
     ? "The intake form is emailed to the client — an address is required."
     : "";
 });
 
 // ---- A new client who is already on file ----
-// The same two checks the save makes, asked of the server as each box is left.
-let emailCheckSeq = 0;
+// The check the save makes, asked of the server as the name box is left. An email is not checked:
+// clients may share one.
 let nameCheckSeq = 0;
-
-// Whether the address typed would become a client's email: a new client's, or the blank on one on file.
-const givesEmail = () =>
-  addingNew.value || (!!linkedClient.value && !isMaconomyClient.value && !recordHolds("customerEmail"));
-
-const checkEmailOnFile = async () => {
-  const email = (model.customerEmail || "").trim();
-  emailHolder.value = null;
-  if (!givesEmail() || !email || props.readonly) return;
-  emailCheckSeq += 1;
-  const seq = emailCheckSeq;
-  const found = await remsApi.clientOnFile({ email, remsId: props.saved?.id }).catch(() => null);
-  // Answered for an address that has since been retyped, or for a client since changed.
-  if (seq !== emailCheckSeq || !givesEmail() || (model.customerEmail || "").trim() !== email) return;
-  // The client being filled in is not a clash with themselves.
-  const holder = found?.byEmail || null;
-  emailHolder.value = holder && holder.id !== linkedClient.value?.id ? holder : null;
-};
-
-const onEmailLeft = () => {
-  commitField("customerEmail");
-  checkEmailOnFile();
-};
 
 // THF treats an organisation's name already on file as the same client, so a new one typed under it is
 // linked to that record rather than filed as a second.
@@ -1054,7 +1048,6 @@ const pickClient = (client) => {
   if (!client || props.readonly || props.clientLocked) return;
   addingNew.value = false;
   searchedName = "";
-  emailHolder.value = null;
   dropFieldDrafts();
   linkedClient.value = client;
   clientQuery.value = client.name || "";
@@ -1079,7 +1072,11 @@ const pickClient = (client) => {
     composeClientName(client.isOrganisation ? "organisation" : "individual");
   }
   applyEntityType(client.entityType);
-  if (client.maconomyCustomerNumber) applyMaconomyIndustry(client, client.entityType);
+  // The trade and the CSE are the client's too. What the last client brought does not stay behind.
+  if (industryFromPick && props.industry && props.industry !== client.industry) emit("update:industry", null);
+  industryFromPick = false;
+  applyClientIndustry(client, client.entityType);
+  applyClientCse(client);
   clientMenu.value = false;
   activeIndex.value = -1;
 };
@@ -1138,7 +1135,8 @@ const refreshFromMaconomy = async () => {
     showMaconomyDetails(customer);
     // Maconomy's entity type stands while the form can still take one.
     if (customer.entityType && customer.entityType !== props.entityType) applyEntityType(customer.entityType);
-    if (!props.industry || industryWasMaconomys) applyMaconomyIndustry(customer, customer.entityType || props.entityType);
+    if (!props.industry || industryWasMaconomys) applyClientIndustry(customer, customer.entityType || props.entityType);
+    applyClientCse(linkedClient.value);
     notify.success("Read from Maconomy.");
   } catch (err) {
     notify.error(getApiErrorMessage(err, "Maconomy could not be read just now."));
@@ -1156,7 +1154,6 @@ const resetClient = ({ keepQuery = false } = {}) => {
   linkedClient.value = null;
   addingNew.value = false;
   searchedName = "";
-  emailHolder.value = null;
   dropFieldDrafts();
   holdFrom(null);
   maconomyUnread.value = false;
@@ -1174,6 +1171,9 @@ const resetClient = ({ keepQuery = false } = {}) => {
   model.customerMobileNumber = "";
   model.customerMobileCountryCode = DEFAULT_COUNTRY_ISO;
   applyEntityType(null);
+  if (industryFromPick && props.industry && !props.setupReadonly) emit("update:industry", null);
+  industryFromPick = false;
+  applyClientCse(null);
 };
 
 const clearClient = () => {
@@ -1192,7 +1192,6 @@ const startNewClient = () => {
   addingNew.value = true;
   if (looksLikeEmail(term)) {
     model.customerEmail = term;
-    checkEmailOnFile();
   } else if (!looksLikePhone(term)) {
     searchedName = term;
   }
@@ -1293,14 +1292,15 @@ onMounted(async () => {
   if (!record.maconomyCustomerNumber) holdFrom(record);
   // The record's type stands where this request has none of its own yet.
   if (!props.entityType && record.entityType) applyEntityType(record.entityType);
+  if (record.isCseLocked && record.cseUserId && record.cseUserId !== props.cseUserId) applyClientCse(record);
 });
 
 onBeforeUnmount(() => {
   clearTimeout(lookupTimer);
 });
 
-// `addingNew` and `emailHolder` are what the page's own checks cannot see from the saved fields alone.
-defineExpose({ uploadAttachments, addingNew, emailHolder });
+// `addingNew` is what the page's own checks cannot see from the saved fields alone.
+defineExpose({ uploadAttachments, addingNew });
 </script>
 
 <style scoped>
@@ -1384,20 +1384,6 @@ defineExpose({ uploadAttachments, addingNew, emailHolder });
 .cif-maconomy--warn {
   background: #fff4e5;
   color: #8a4b00;
-}
-
-/* A client already on file under the email typed for a new one, with the way to use them instead. */
-.cif-onfile {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin-top: 8px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--warning-tint);
-  color: var(--warning-ink);
-  font-size: 13px;
 }
 
 /* The attached files stack as preview rows (AppStoredFileItem) rather than wrapping as a line of links,

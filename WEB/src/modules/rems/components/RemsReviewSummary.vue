@@ -117,7 +117,7 @@ import {
 } from "modules/rems/remsContactRoles";
 import { additionalIndividualHasData, individualSummary } from "modules/rems/useRemsIntakeForm";
 import AppNameWithSuffix from "components/common/AppNameWithSuffix.vue";
-import { SHOW_MIDDLE_NAME } from "modules/rems/remsFeatureFlags";
+import { SHOW_MIDDLE_NAME, SHOW_BILLING_INFORMATION } from "modules/rems/remsFeatureFlags";
 
 const props = defineProps({
   payload: { type: Object, required: true },
@@ -184,11 +184,14 @@ const groups = computed(() => {
     label: "Mailing Address",
     value: p.mailingSameAsPhysical ? "Same as physical address" : addressText(p.mailingAddress)
   });
+  const billing = billingAddressList(p);
+  // While billing is not asked, a client with no billing block is invoiced at the mailing address.
+  const billingShown = SHOW_BILLING_INFORMATION || billing.length > 0;
+  if (!billingShown) addressRows.push({ label: "Billing Address", value: "Same as mailing address" });
   result.push({ title: "Physical & Mailing Addresses", icon: "o_place", kind: "fields", rows: addressRows });
 
   // Billing — a card of its own, because it is a whole answer of its own: who each invoice is for, and
   // where it goes.
-  const billing = billingAddressList(p);
   // Numbered only where there is more than one — a "1" over a lone block answers a question nobody asked.
   const billingBlocks = (billing.length ? billing : [null]).map((b, i) => ({
     title: billing.length > 1 ? `Billing Information ${i + 1}` : "",
@@ -199,7 +202,9 @@ const groups = computed(() => {
       { label: "Address", value: b ? addressText(b) : "—", wide: true }
     ]
   }));
-  result.push({ title: "Billing Information", icon: "o_receipt_long", kind: "billing", rows: billingBlocks });
+  if (billingShown) {
+    result.push({ title: "Billing Information", icon: "o_receipt_long", kind: "billing", rows: billingBlocks });
+  }
 
   // Spouse & more individuals — everyone else on this return. Shown for an individual, and only where
   // they named somebody: a card saying "nobody" is a card about a question they answered No to.

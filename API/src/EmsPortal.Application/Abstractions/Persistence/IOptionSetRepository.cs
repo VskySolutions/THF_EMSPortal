@@ -21,6 +21,9 @@ public interface IOptionSetRepository
     /// <summary>Per set: values holding a Maconomy number, and active values still without one.</summary>
     Task<IReadOnlyDictionary<Guid, (int WithNumber, int Missing)>> CountMaconomyNumbersAsync(IReadOnlyCollection<Guid> setIds, CancellationToken cancellationToken = default);
 
+    /// <summary>Every list fed from Maconomy, whichever tenant owns it, without its items: what the nightly sync walks.</summary>
+    Task<IReadOnlyList<OptionSet>> ListMaconomyFedSetsAsync(CancellationToken cancellationToken = default);
+
     /// <summary>True when another non-deleted list in the same scope already uses this key.</summary>
     Task<bool> KeyExistsAsync(Guid? tenantId, string key, Guid? excludeId, CancellationToken cancellationToken = default);
 

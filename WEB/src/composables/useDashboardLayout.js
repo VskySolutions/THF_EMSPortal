@@ -59,6 +59,9 @@ export function useDashboardLayout (role) {
         hiddenWidgets.value = defaultHiddenForRole(role);
       }
     }
+    // A layout saved before a widget existed does not name it: new widgets go in at the top.
+    const added = defaultLayoutForRole(role).filter((key) => !widgetOrder.value.includes(key));
+    if (added.length) widgetOrder.value = [...added, ...widgetOrder.value];
   };
 
   const setOrder = (keys) => {

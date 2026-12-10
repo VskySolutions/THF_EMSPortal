@@ -1,5 +1,5 @@
 <template>
-  <q-dialog v-model="open">
+  <q-dialog v-model="open" persistent>
     <q-card class="conv-dialog">
       <q-card-section class="row items-center no-wrap q-py-sm">
         <q-avatar size="34px" color="primary" text-color="white" icon="o_forum" class="q-mr-sm" />

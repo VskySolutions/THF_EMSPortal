@@ -59,7 +59,7 @@
       </template>
     </app-data-table>
 
-    <q-dialog v-model="viewOpen">
+    <q-dialog v-model="viewOpen" persistent>
       <q-card style="width: 720px; max-width: 92vw;">
         <q-card-section class="row items-center bg-primary text-white">
           <q-icon name="o_mail" size="22px" />

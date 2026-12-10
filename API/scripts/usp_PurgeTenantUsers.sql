@@ -68,7 +68,7 @@ BEGIN
     END;
 
     IF EXISTS (SELECT 1 FROM dbo.REMS r JOIN #U u
-               ON u.Id IN (r.CSEId, r.CreatedById, r.EngagementExecutiveId, r.BillingManagerId, r.DepartmentDirectorId))
+               ON u.Id IN (r.CreatedById, r.EngagementExecutiveId, r.BillingManagerId, r.DepartmentDirectorId))
     BEGIN
         RAISERROR(N'Requests still name these users. Run usp_RemsPurgeAllData for the tenant first.', 16, 1);
         RETURN;
@@ -80,6 +80,7 @@ BEGIN
     DELETE d FROM dbo.REMS_DepartmentDirector d JOIN #U u ON u.Id = d.DirectorUserId;
     DELETE x FROM dbo.REMS_Delegation x JOIN #U u ON u.Id IN (x.PrincipalUserId, x.DelegateUserId);
     UPDATE c SET IntakeSubmittedByUserId = NULL FROM dbo.Client c JOIN #U u ON u.Id = c.IntakeSubmittedByUserId;
+    UPDATE c SET CSEId = NULL, CSESetByRemsId = NULL FROM dbo.Client c JOIN #U u ON u.Id = c.CSEId;
     DELETE x FROM dbo.UserImportRows x WHERE @TenantId IS NULL OR x.TenantId = @TenantId;
     DELETE x FROM dbo.UserImports x    WHERE @TenantId IS NULL OR x.TenantId = @TenantId;
     DELETE x FROM dbo.RefreshTokens x           JOIN #U u ON u.Id = x.UserId;
