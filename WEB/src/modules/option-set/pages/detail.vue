@@ -60,6 +60,47 @@
         </div>
       </q-card>
 
+      <!-- Where the values come from. Shown to whoever manages the Maconomy connection, and to all once the list is fed. -->
+      <q-card v-if="canManageMaconomy || fed" flat bordered class="q-px-md q-py-sm q-mb-md">
+        <div class="row items-start q-col-gutter-x-lg q-col-gutter-y-sm">
+          <div class="col-12 col-sm-6 col-md-3">
+            <app-field-label
+              label="Values"
+              info="A list fetched from Maconomy takes its values, labels and Maconomy numbers from there. A nightly sync keeps it in step."
+            />
+            <div class="os-value">
+              <q-badge :color="fed ? 'primary' : 'grey-6'" :label="fed ? 'Fetch from Maconomy' : 'Maintained here'" />
+            </div>
+          </div>
+          <template v-if="fed">
+            <div class="col-12 col-sm-6 col-md-3">
+              <app-field-label label="Source" info="Container, then the field kept as the Maconomy number and the field that becomes the label." />
+              <div class="os-value os-key">
+                {{ set.maconomy.container }} · {{ set.maconomy.valueField }} → {{ set.maconomy.textField }}
+              </div>
+              <div v-if="set.maconomy.restriction" class="text-caption text-grey-7 os-key">{{ set.maconomy.restriction }}</div>
+            </div>
+            <div class="col-12 col-md">
+              <app-field-label label="Last Sync" />
+              <div class="os-value">
+                <span v-if="set.maconomy.lastSyncedOnUtc">
+                  {{ fmt.formatDateTime(set.maconomy.lastSyncedOnUtc) }}:
+                  <span :class="syncFailed ? 'text-negative' : ''">{{ set.maconomy.lastSyncResult }}</span>
+                </span>
+                <span v-else class="text-grey-6">Not synced yet</span>
+              </div>
+            </div>
+          </template>
+          <div v-if="canManageMaconomy" class="col-12 col-md-auto">
+            <div v-if="set.maconomy.isOtherTenantSource" class="os-value text-grey-7">Fetched from another tenant's Maconomy.</div>
+            <div v-else class="os-value os-buttons">
+              <q-btn outline no-caps color="primary" icon="o_settings" label="Source" @click="maconomyDialogOpen = true" />
+              <q-btn v-if="fed" unelevated no-caps color="primary" icon="o_sync" label="Sync now" :loading="syncing" @click="syncNow" />
+            </div>
+          </div>
+        </div>
+      </q-card>
+
       <!-- Values: every column is in the Columns menu, the important few show by default. -->
       <app-data-table
         class="q-mb-md"
@@ -79,7 +120,8 @@
           <q-input v-model="search" dense outlined clearable debounce="200" placeholder="Search values" class="os-search">
             <template #prepend><q-icon name="o_search" /></template>
           </q-input>
-          <q-btn v-if="set.isEditable" unelevated no-caps color="primary" icon="o_add" label="Add value" @click="openCreateItem" />
+          <!-- A fed list gets its values from Maconomy; one typed here would be hidden by the next sync. -->
+          <q-btn v-if="set.isEditable && !fed" unelevated no-caps color="primary" icon="o_add" label="Add value" @click="openCreateItem" />
         </template>
         <template #body-cell-label="cell">
           <q-td :props="cell">
@@ -108,7 +150,7 @@
               @keyup.esc="cancelMaconomyEdit(cell.row)"
             />
             <div
-              v-else-if="set.isEditable" class="os-inline-text" tabindex="0" role="button"
+              v-else-if="set.isEditable && !fed" class="os-inline-text" tabindex="0" role="button"
               :aria-label="`Edit Maconomy number for ${cell.row.label}`"
               @click="editingMaconomyId = cell.row.id" @keyup.enter="editingMaconomyId = cell.row.id"
             >
@@ -171,15 +213,18 @@
 
       <app-record-audit :audit="set.audit" />
 
-      <option-item-dialog
+      <option-item-form-drawer
         v-model="itemDialogOpen"
         :set-id="set.id"
         :item="editingItem"
         :parent-options="parentOptions"
         :parent-name="parentName"
         :set-is-closed="!!set.isClosed"
+        :maconomy-fed="fed"
         @saved="reloadItems"
       />
+
+      <option-set-maconomy-dialog v-model="maconomyDialogOpen" :set-id="set.id" :source="set.maconomy" @saved="reloadItems" />
     </template>
   </q-page>
 </template>
@@ -190,16 +235,21 @@ import { useRoute } from "vue-router";
 import { optionSetApi, getApiErrorMessage, OptionItemSortMode } from "services/api";
 import { useNotify } from "composables/useNotify";
 import { useConfirm } from "composables/useConfirm";
+import { useDateFormat } from "composables/useDateFormat";
+import { usePermissions, Permissions } from "composables/usePermissions";
 import AppDetailHeader from "components/common/AppDetailHeader.vue";
 import AppSelect from "components/common/AppSelect.vue";
 import AppFieldLabel from "components/common/AppFieldLabel.vue";
 import AppRecordAudit from "components/common/AppRecordAudit.vue";
 import AppDataTable from "components/common/AppDataTable.vue";
-import OptionItemDialog from "modules/option-set/components/OptionItemDialog.vue";
+import OptionItemFormDrawer from "modules/option-set/components/OptionItemFormDrawer.vue";
+import OptionSetMaconomyDialog from "modules/option-set/components/OptionSetMaconomyDialog.vue";
 
 const route = useRoute();
 const notify = useNotify();
 const { confirm } = useConfirm();
+const fmt = useDateFormat();
+const { has } = usePermissions();
 
 const setId = route.params.id;
 
@@ -286,6 +336,34 @@ const saveSettings = async () => {
   } catch (err) {
     notify.error(getApiErrorMessage(err));
     load();
+  }
+};
+
+// ---- fed from Maconomy ----
+// The source is the Maconomy admins' to set; everybody else only sees that the list is fed.
+const canManageMaconomy = has(Permissions.IntegrationsMaconomyManage);
+const fed = computed(() => !!set.value?.maconomy?.isMaconomyOption);
+const syncFailed = computed(() => (set.value?.maconomy?.lastSyncResult || "").startsWith("Failed"));
+const maconomyDialogOpen = ref(false);
+const syncing = ref(false);
+
+const syncNow = async () => {
+  const ok = await confirm({
+    title: "Sync from Maconomy",
+    message: `Bring "${set.value.name}" in step with Maconomy now? New values are added, renamed ones are renamed, and a value Maconomy no longer has is hidden.`,
+    confirmLabel: "Sync now"
+  });
+  if (!ok) return;
+  syncing.value = true;
+  try {
+    const result = await optionSetApi.syncMaconomy(setId);
+    if (result.succeeded) notify.success(`Synced from Maconomy. ${result.summary}`);
+    else notify.error(`Not synced, and nothing was changed. ${result.summary}`);
+    await reloadItems();
+  } catch (err) {
+    notify.error(getApiErrorMessage(err));
+  } finally {
+    syncing.value = false;
   }
 };
 
@@ -423,5 +501,6 @@ onMounted(load);
 .os-value { min-height: 32px; display: flex; align-items: center; }
 .os-key { font-family: monospace; font-size: 12px; word-break: break-all; }
 .os-search { width: 220px; max-width: 100%; }
+.os-buttons { gap: 8px; flex-wrap: wrap; }
 .os-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: middle; border: 1px solid rgba(0, 0, 0, 0.12); }
 </style>

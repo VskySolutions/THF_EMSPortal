@@ -285,6 +285,9 @@ BEGIN
         -- before the request can be. The answers themselves stay on the client.
         UPDATE c SET c.IntakeSubmittedRemsId = NULL
         FROM dbo.Client c JOIN #Rems r ON r.Id = c.IntakeSubmittedRemsId;
+        -- The same for the request the client's CSE was chosen on. The CSE stays.
+        UPDATE c SET c.CSESetByRemsId = NULL
+        FROM dbo.Client c JOIN #Rems r ON r.Id = c.CSESetByRemsId;
 
         -- The request's other children, every one keyed by REMSId, then the request itself.
         DELETE x FROM dbo.REMS_Approver        x JOIN #Rems r ON r.Id = x.REMSId;

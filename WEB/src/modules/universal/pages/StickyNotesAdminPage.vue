@@ -41,7 +41,7 @@
       v-if="canManageDeleted" :entity-type="EntityType.StickyNote" :show="showDeleted" @restored="load"
     />
 
-    <q-dialog v-model="createOpen">
+    <q-dialog v-model="createOpen" persistent>
       <q-card style="min-width: 340px;">
         <q-card-section class="text-h6">New team sticky note</q-card-section>
         <q-card-section class="q-pt-none column q-gutter-sm">

@@ -28,10 +28,14 @@ const text = (value) => ({ value: value || "", type: String, format: "@" });
 const heading = (value) => ({ value, type: String, fontWeight: "bold" });
 
 // Sheet 1 is the file to fill in; sheet 2 lists what the Role and Department cells may hold.
-export const downloadUserImportTemplate = async ({ roles = [], departments = [] } = {}) => {
+// With users given, sheet 1 opens holding them: the same file, ready to change and import back.
+const downloadUsersWorkbook = async ({ fileName, users = [], roles = [], departments = [] }) => {
   const { default: writeExcelFile } = await import("write-excel-file/universal");
 
   const notes = [
+    ...(users.length
+      ? ["This file lists users that already exist: tick \"Update users that already exist\" when importing it."]
+      : []),
     "FirstName, LastName, Email and Role are required.",
     "Several roles go in one Role cell, separated by a semicolon or a comma.",
     "Role and Department must match a name on this sheet.",
@@ -42,12 +46,14 @@ export const downloadUserImportTemplate = async ({ roles = [], departments = [] 
   ];
   const length = Math.max(roles.length, departments.length, notes.length);
   const lists = Array.from({ length }, (_, i) => [text(roles[i]), text(departments[i]), text(notes[i])]);
-  const blank = Array.from({ length: MAX_ROWS }, () => HEADINGS.map(() => text("")));
+  const filled = users.map((user) => FIELDS.map((field) => text(user[field])));
+  // Blank text-formatted lines up to what one import takes, for adding people below the ones listed.
+  const blank = Array.from({ length: Math.max(MAX_ROWS - users.length, 0) }, () => HEADINGS.map(() => text("")));
 
   const blob = await writeExcelFile([
     {
       sheet: "Users",
-      data: [HEADINGS.map(heading), ...blank],
+      data: [HEADINGS.map(heading), ...filled, ...blank],
       columns: [18, 18, 18, 32, 18, 18, 36, 12].map((width) => ({ width })),
       stickyRowsCount: 1
     },
@@ -58,8 +64,19 @@ export const downloadUserImportTemplate = async ({ roles = [], departments = [] 
       stickyRowsCount: 1
     }
   ]).toBlob();
-  download("users-import-template.xlsx", blob);
+  download(fileName, blob);
 };
+
+export const downloadUserImportTemplate = (options = {}) =>
+  downloadUsersWorkbook({ ...options, fileName: "users-import-template.xlsx" });
+
+// The users as the import file. More than one import takes still go in one file: the caller says so.
+export const downloadUserExport = ({ users = [], roles = [], departments = [] } = {}) =>
+  downloadUsersWorkbook({
+    users, roles, departments, fileName: `users-export-${new Date().toISOString().slice(0, 10)}.xlsx`
+  });
+
+export const USER_IMPORT_MAX_ROWS = MAX_ROWS;
 
 // A workbook cell as the text somebody would have typed in a CSV.
 const cellText = (value) => {

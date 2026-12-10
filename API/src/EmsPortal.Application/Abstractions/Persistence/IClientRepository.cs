@@ -18,9 +18,6 @@ public interface IClientRepository
 
     Task<Client?> FindByMaconomyNumberAsync(string customerNumber, CancellationToken cancellationToken = default);
 
-    /// <summary>Clients whose email matches, except the one named; an email belongs to one client.</summary>
-    Task<IReadOnlyList<Client>> FindByEmailAsync(string email, Guid? excludingClientId, CancellationToken cancellationToken = default);
-
     /// <summary>Clients with exactly this display or legal name, of the given party kind.</summary>
     Task<IReadOnlyList<Client>> FindByExactNameAsync(string name, bool organisation, Guid? excludingClientId, CancellationToken cancellationToken = default);
 

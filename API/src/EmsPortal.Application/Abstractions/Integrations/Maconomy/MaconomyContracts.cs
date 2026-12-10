@@ -17,7 +17,7 @@ public sealed record MaconomyFilterResult(IReadOnlyList<IReadOnlyDictionary<stri
 /// </summary>
 public sealed record MaconomyCustomerOption(
     string Text, string Value, string? Specification6Name, string? EntityType, string? EmailAddress, string? PhoneNumber,
-    string Name, string? Industry = null);
+    string Name, string? Industry = null, string? AccountManagerNumber = null);
 
 /// <summary>A search's rows, and whether they are all there are — fewer than the cap asked for.</summary>
 public sealed record MaconomyCustomerSearch(IReadOnlyList<MaconomyCustomerOption> Customers, bool Complete);

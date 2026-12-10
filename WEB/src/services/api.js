@@ -142,6 +142,8 @@ export const userApi = {
   // and answers { totalCount, readyCount, errorCount, rows }; an import answers { import, rows }.
   // → { roles: [name], departments: [label] } — what a file's Role and Department cells may hold.
   importOptions: () => api.get("/api/admin/users/import/options").then(unwrap),
+  // The list's search and filters → { users: [import-file line], roles, departments, skippedCount }.
+  exportForImport: (params) => api.get("/api/admin/users/export", { params }).then(unwrap),
   checkImport: (payload) => api.post("/api/admin/users/import/check", payload).then(unwrap),
   import: (payload) => api.post("/api/admin/users/import", payload).then(unwrap),
   // params: { page, limit } — the tenant's imports, newest first.
@@ -419,7 +421,13 @@ export const optionSetApi = {
   updateItem: (setId, itemId, payload) => api.put(`/api/option-sets/${setId}/items/${itemId}`, payload).then(unwrap),
   removeItem: (setId, itemId) => api.delete(`/api/option-sets/${setId}/items/${itemId}`).then(unwrap),
   // payload: itemIds in the desired order.
-  reorderItems: (setId, itemIds) => api.put(`/api/option-sets/${setId}/items/reorder`, { itemIds }).then(unwrap)
+  reorderItems: (setId, itemIds) => api.put(`/api/option-sets/${setId}/items/reorder`, { itemIds }).then(unwrap),
+  // A list fed from Maconomy. payload: { isMaconomyOption, container, valueField, textField, restriction }
+  saveMaconomy: (id, payload) => api.put(`/api/option-sets/${id}/maconomy`, payload).then(unwrap),
+  // Same payload, saved or not → { rows: [{ value, text, status, currentLabel }], toDeactivate, problem }. Changes nothing.
+  testMaconomy: (id, payload) => api.post(`/api/option-sets/${id}/maconomy/test`, payload).then(unwrap),
+  // → { succeeded, changed, summary, changes, maconomy }
+  syncMaconomy: (id) => api.post(`/api/option-sets/${id}/maconomy/sync`).then(unwrap)
 };
 
 // ---------------------------------------------------------------------------
@@ -681,11 +689,13 @@ export const remsApi = {
   // One client on file, in the picker's shape.
   client: (id, excludingRemsId) =>
     api.get(`/api/rems/clients/${id}`, { params: { excludingRemsId } }).then(unwrap),
-  // Whether a NEW client's details already belong to one on file: { byName, byEmail }, each a picker
-  // row or null. params: { name?, email?, remsId? }.
+  // Whether a NEW organisation's name already belongs to a client on file: { byName }, a picker row or
+  // null. params: { name, remsId? }.
   clientOnFile: (params) => api.get("/api/rems/clients/on-file", { params }).then(unwrap),
   // Users in the active tenant, by role: [{ id, name, email }].
   admins: (role) => api.get("/api/rems/admins", { params: role ? { role } : undefined }).then(unwrap),
+  // Every active user in the tenant except its Tenant Admins and Super Admins: [{ id, name, email }].
+  staff: () => api.get("/api/rems/staff").then(unwrap),
   // The clients across the requests the caller may see under a scope, for the Client filter: [{ id, name }].
   requestClients: (params) => api.get("/api/rems/requests/clients", { params }).then(unwrap),
 
@@ -795,6 +805,9 @@ export const remsApi = {
   // The caller's own approval tasks (pending + historical), newest round first; the whole tenant's for an
   // admin, one row per approver on each request's current round. params: { approverUserId? } narrows those.
   myApprovalTasks: (params) => api.get("/api/rems/approval-tasks", remsListParams(params)).then(envelope),
+  // The dashboard's Pending Approvals card: { rows, awaitingYouCount, withOthersCount }, the caller's own
+  // undecided tasks first (a row with a taskId), then the requests still with other approvers.
+  approvalDashboard: (limit) => api.get("/api/rems/approval-tasks/dashboard", { params: { limit } }).then(unwrap),
   // The CSEs across the caller's inbox, for its CSE filter.
   myApprovalCses: () => api.get("/api/rems/approval-tasks/cses").then(unwrap),
   // The clients across the caller's inbox, for its Client filter.

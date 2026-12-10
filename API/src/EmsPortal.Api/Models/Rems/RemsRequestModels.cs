@@ -40,9 +40,6 @@ public sealed class CreateRemsRequestRequest
     /// <summary>The country picked for <see cref="CustomerMobileNumber"/>, ISO-2 ("CA").</summary>
     public string? CustomerMobileCountryCode { get; set; }
 
-    /// <summary>Optional Client Service Executive (User id).</summary>
-    public Guid? CSEId { get; set; }
-
     /// <summary>
     /// The Maconomy customer the client IS, when they were picked from Maconomy. The request then names
     /// that customer by number alone: nothing of the name, email or mobile above is kept, and all three
@@ -89,7 +86,6 @@ public sealed class UpdateRemsRequestRequest
 
     /// <inheritdoc cref="CreateRemsRequestRequest.CustomerMobileCountryCode"/>
     public string? CustomerMobileCountryCode { get; set; }
-    public Guid? CSEId { get; set; }
     public Guid? ExistingClientReferenceId { get; set; }
 
     /// <inheritdoc cref="CreateRemsRequestRequest.MaconomyCustomerNumber"/>
@@ -207,7 +203,11 @@ public sealed record RemsRequestRow(
     /// <summary>The request this one was copied from, when it was made with Copy.</summary>
     RemsRequestRef? CopiedFrom = null,
     /// <summary>The request reused the client's intake on file instead of sending its own form: there is no email log to read.</summary>
-    bool IntakeReused = false);
+    bool IntakeReused = false,
+    /// <summary>When the intake form was emailed to the client; null when it never was.</summary>
+    DateTime? InviteSentOnUtc = null,
+    /// <summary>The engagement's department (REMS.Department code); null until the setup names one.</summary>
+    string? Department = null);
 
 /// <summary>An attached file on a request detail (linked media).</summary>
 public sealed record RemsFileRef(
@@ -290,7 +290,9 @@ public sealed record RemsRequestDetail(
     /// <summary>The user who completed this request's form for the client; null when the client did.</summary>
     string? IntakeCompletedBy = null,
     /// <summary>The country picked for the client's phone number, ISO-2 ("CA"); null when none was.</summary>
-    string? CustomerMobileCountryCode = null);
+    string? CustomerMobileCountryCode = null,
+    /// <summary>This request cannot choose the CSE: Maconomy names them, or another request for the client chose them.</summary>
+    bool IsCseLocked = false);
 
 /// <summary>A client's intake on file: when it was completed, on which request, and by whom if not the client.</summary>
 public sealed record RemsIntakeOnFileView(
@@ -328,7 +330,11 @@ public sealed record RemsClientLookupItem(
     /// <summary>The REMS.Industry code Maconomy's specification 1 stands for, so the picker can fill the industry in. Null otherwise.</summary>
     string? Industry = null,
     /// <summary>The country picked for <see cref="Phone"/>, ISO-2 ("CA"); null for a Maconomy customer.</summary>
-    string? PhoneCountryCode = null);
+    string? PhoneCountryCode = null,
+    /// <summary>The client's CSE: Maconomy's account manager where it names one of the tenant's CSEs, else the one on their record.</summary>
+    Guid? CseUserId = null,
+    /// <summary>The asking request cannot choose the CSE: Maconomy names them, or another request chose them.</summary>
+    bool IsCseLocked = false);
 
 /// <summary>The Maconomy half of the client search.</summary>
 public sealed record RemsMaconomyLookup(
@@ -349,14 +355,12 @@ public static class RemsMaconomyLookupStatuses
 }
 
 /// <summary>
-/// The clients already on file that a NEW client's details belong to — what the save would refuse or
-/// link to, asked before it is attempted.
+/// The client already on file that a NEW client's name belongs to — what the save would link to, asked
+/// before it is attempted.
 /// </summary>
 public sealed record RemsClientOnFile(
     /// <summary>The organisation filed under exactly this name, which the save links the request to.</summary>
-    RemsClientLookupItem? ByName,
-    /// <summary>The client holding this email, which the save refuses a second record for.</summary>
-    RemsClientLookupItem? ByEmail);
+    RemsClientLookupItem? ByName);
 
 /// <summary>An option in the assign-to-admin dropdown (WO-111).</summary>
 public sealed record RemsAdminOption(Guid Id, string Name, string? Email);

@@ -34,22 +34,22 @@ public static class MaconomyCustomerDataMapping
     public const string LastNameField = "customerremark29";
     public const string SuffixField = "customerremark30";
 
-    // The physical address is the primary one (user, 13 Nov 2026): it is the card's own address block,
-    // which Maconomy shares with the customer's contact company.
-    public const string PhysicalLine1Field = "name2";
-    public const string PhysicalLine2Field = "name3";
-    public const string PhysicalCityField = "postaldistrict";
-    public const string PhysicalCountryField = "country";
-    public const string PhysicalZipCodeField = "zipcode";
+    // The mailing address is the primary one (user, 30 Nov 2026; from 13 Nov it was the physical one): it
+    // is the card's own address block, which Maconomy shares with the customer's contact company.
+    public const string MailingLine1Field = "name2";
+    public const string MailingLine2Field = "name3";
+    public const string MailingCityField = "postaldistrict";
+    public const string MailingCountryField = "country";
+    public const string MailingZipCodeField = "zipcode";
 
-    // The mailing address is secondary and has no block of its own: it goes in remarks.
-    public const string MailingLine1Field = "customerremark20";
-    public const string MailingLine2Field = "customerremark21";
-    public const string MailingCityField = "customerremark23";
-    public const string MailingStateOrCountryField = "customerremark24";
-    public const string MailingZipCodeField = "customerremark25";
+    // The physical address is secondary and has no block of its own: it goes in remarks.
+    public const string PhysicalLine1Field = "customerremark20";
+    public const string PhysicalLine2Field = "customerremark21";
+    public const string PhysicalCityField = "customerremark23";
+    public const string PhysicalStateOrCountryField = "customerremark24";
+    public const string PhysicalZipCodeField = "customerremark25";
 
-    /// <summary>The popup behind <see cref="PhysicalCountryField"/>: THF keeps the US state codes and the countries in one list.</summary>
+    /// <summary>The popup behind <see cref="MailingCountryField"/>: THF keeps the US state codes and the countries in one list.</summary>
     public const string CountryList = "popup_countrytype";
 
     // REMS.AddressType option values.
@@ -57,15 +57,15 @@ public static class MaconomyCustomerDataMapping
     private const string PhysicalAddress = "physical";
 
     /// <summary>The card fields every READ names (search, details, the directory). The number is read back, never sent.</summary>
-    public static readonly string[] Fields = { NumberField, NameField, EmailField, PhoneField, EntityTypeField, IndustryField };
+    public static readonly string[] Fields = { NumberField, NameField, EmailField, PhoneField, EntityTypeField, IndustryField, AccountManagerField };
 
     /// <summary>The card fields the create names: the read fields and everything else a new customer is given.</summary>
     public static readonly string[] WriteFields = Fields.Concat(new[]
     {
         ContactCompanyNumberField,
-        FirstNameField, MiddleNameField, LastNameField, SuffixField, CseField, AccountManagerField,
-        PhysicalLine1Field, PhysicalLine2Field, PhysicalCityField, PhysicalCountryField, PhysicalZipCodeField,
-        MailingLine1Field, MailingLine2Field, MailingCityField, MailingStateOrCountryField, MailingZipCodeField,
+        FirstNameField, MiddleNameField, LastNameField, SuffixField, CseField,
+        MailingLine1Field, MailingLine2Field, MailingCityField, MailingCountryField, MailingZipCodeField,
+        PhysicalLine1Field, PhysicalLine2Field, PhysicalCityField, PhysicalStateOrCountryField, PhysicalZipCodeField,
     }).ToArray();
 
     /// <summary>
@@ -100,7 +100,7 @@ public static class MaconomyCustomerDataMapping
             Put(values, MailingLine1Field, mailing.AddressLine1);
             Put(values, MailingLine2Field, mailing.AddressLine2);
             Put(values, MailingCityField, mailing.CityName);
-            Put(values, MailingStateOrCountryField, StateOrCountryOf(mailing));
+            Put(values, MailingCountryField, countries.ValueOf(StateOrCountryOf(mailing)));
             Put(values, MailingZipCodeField, mailing.PostalCode);
         }
         if (AddressOf(client, PhysicalAddress) is { } physical)
@@ -108,7 +108,7 @@ public static class MaconomyCustomerDataMapping
             Put(values, PhysicalLine1Field, physical.AddressLine1);
             Put(values, PhysicalLine2Field, physical.AddressLine2);
             Put(values, PhysicalCityField, physical.CityName);
-            Put(values, PhysicalCountryField, countries.ValueOf(StateOrCountryOf(physical)));
+            Put(values, PhysicalStateOrCountryField, StateOrCountryOf(physical));
             Put(values, PhysicalZipCodeField, physical.PostalCode);
         }
         return new MaconomyCardWrite(DefaultContainer, WriteFields, values, InitValues: null, KeyField: NumberField);
@@ -126,12 +126,12 @@ public static class MaconomyCustomerDataMapping
         };
 
     /// <summary>
-    /// The physical address's state or country when Maconomy's country list does not hold it, else null.
+    /// The mailing address's state or country when Maconomy's country list does not hold it, else null.
     /// The sync stops on it rather than post a customer Maconomy would refuse, or one without a country.
     /// </summary>
     public static string? UnlistedCountryOf(Client client, MaconomyPickList countries)
     {
-        var wanted = AddressOf(client, PhysicalAddress) is { } physical ? StateOrCountryOf(physical) : null;
+        var wanted = AddressOf(client, MailingAddress) is { } mailing ? StateOrCountryOf(mailing) : null;
         return wanted is not null && countries.ValueOf(wanted) is null ? wanted : null;
     }
 
@@ -240,7 +240,7 @@ public static class MaconomyCustomerDataMapping
         new MaconomyFieldMapping(ClientInformation, "Industry", IndustryField, "Specification 1",
             "The value's Maconomy number, set under Option Sets → REMS Industry. A value without one is left out."),
         new MaconomyFieldMapping(ClientInformation, "CSE", CseField, "Specification 5 and Account Manager No.",
-            "The CSE's Maconomy Number, set on their user record, goes in both. A CSE without one is left out."),
+            "The CSE's Maconomy Number, set on their user record, goes in both. A CSE without one is left out. On a client search the Account Manager No. is read back: the CSE holding that number is the client's CSE."),
         new MaconomyFieldMapping(ClientInformation, "Attachments", null, "Customer's Documents",
             "Each file is uploaded to the customer once the request is approved and the client is in Maconomy. Where Maconomy filed it is kept on the file.",
             IsDocument: true),
@@ -255,25 +255,25 @@ public static class MaconomyCustomerDataMapping
         new MaconomyFieldMapping(FormContact, "Tell us more"),
         new MaconomyFieldMapping(FormContact, "EIN"),
 
-        new MaconomyFieldMapping(FormPhysical, "Country", PhysicalCountryField, "Country",
-            "Outside the United States: the country as selected. It has to be on Maconomy's Country list; the sync stops and says so when it is not."),
-        new MaconomyFieldMapping(FormPhysical, "State / Province", PhysicalCountryField, "Country",
-            "United States: the state code (FL), which Maconomy's Country list holds. Any other country: not sent."),
-        new MaconomyFieldMapping(FormPhysical, "City", PhysicalCityField, "Postal District", SharedWithCompany),
-        new MaconomyFieldMapping(FormPhysical, "Address Line 1", PhysicalLine1Field, "Name 2", SharedWithCompany),
-        new MaconomyFieldMapping(FormPhysical, "Address Line 2", PhysicalLine2Field, "Name 3", SharedWithCompany),
-        new MaconomyFieldMapping(FormPhysical, "Zip Code", PhysicalZipCodeField, "Zip Code", SharedWithCompany),
+        new MaconomyFieldMapping(FormPhysical, "Country", PhysicalStateOrCountryField, "Remark 24",
+            "Outside the United States: the country as selected."),
+        new MaconomyFieldMapping(FormPhysical, "State / Province", PhysicalStateOrCountryField, "Remark 24",
+            "United States: the state code (FL). Any other country: not sent."),
+        new MaconomyFieldMapping(FormPhysical, "City", PhysicalCityField, "Remark 23", LeftOutWhenBlank),
+        new MaconomyFieldMapping(FormPhysical, "Address Line 1", PhysicalLine1Field, "Remark 20", LeftOutWhenBlank),
+        new MaconomyFieldMapping(FormPhysical, "Address Line 2", PhysicalLine2Field, "Remark 21", LeftOutWhenBlank),
+        new MaconomyFieldMapping(FormPhysical, "Zip Code", PhysicalZipCodeField, "Remark 25", LeftOutWhenBlank),
 
         new MaconomyFieldMapping(FormMailing, "Mailing address is the same as physical address", null, null,
             "When ticked, the mailing address is kept as a copy of the physical one and goes out in the fields below."),
-        new MaconomyFieldMapping(FormMailing, "Country", MailingStateOrCountryField, "Remark 24",
-            "Outside the United States: the country as selected."),
-        new MaconomyFieldMapping(FormMailing, "State / Province", MailingStateOrCountryField, "Remark 24",
-            "United States: the state code (FL). Any other country: not sent."),
-        new MaconomyFieldMapping(FormMailing, "City", MailingCityField, "Remark 23", LeftOutWhenBlank),
-        new MaconomyFieldMapping(FormMailing, "Address Line 1", MailingLine1Field, "Remark 20", LeftOutWhenBlank),
-        new MaconomyFieldMapping(FormMailing, "Address Line 2", MailingLine2Field, "Remark 21", LeftOutWhenBlank),
-        new MaconomyFieldMapping(FormMailing, "Zip Code", MailingZipCodeField, "Remark 25", LeftOutWhenBlank),
+        new MaconomyFieldMapping(FormMailing, "Country", MailingCountryField, "Country",
+            "Outside the United States: the country as selected. It has to be on Maconomy's Country list; the sync stops and says so when it is not."),
+        new MaconomyFieldMapping(FormMailing, "State / Province", MailingCountryField, "Country",
+            "United States: the state code (FL), which Maconomy's Country list holds. Any other country: not sent."),
+        new MaconomyFieldMapping(FormMailing, "City", MailingCityField, "Postal District", SharedWithCompany),
+        new MaconomyFieldMapping(FormMailing, "Address Line 1", MailingLine1Field, "Name 2", SharedWithCompany),
+        new MaconomyFieldMapping(FormMailing, "Address Line 2", MailingLine2Field, "Name 3", SharedWithCompany),
+        new MaconomyFieldMapping(FormMailing, "Zip Code", MailingZipCodeField, "Zip Code", SharedWithCompany),
 
         new MaconomyFieldMapping(FormBilling, "First Name"),
         new MaconomyFieldMapping(FormBilling, "Last Name"),
@@ -321,7 +321,7 @@ public static class MaconomyCustomerDataMapping
         new MaconomyFieldMapping(NotOnAForm, "Middle Name", MiddleNameField, "Remark 28",
             "Individuals. Sent when the person's record holds one; no form asks for it."),
         new MaconomyFieldMapping(NotOnAForm, "Customer number", NumberField, "Customer No. and Contact Company No.",
-            "The portal picks it: one more than the highest all-digit contact company number in Maconomy. The contact company is created first under it, with the name, physical address, email and phone; the customer follows under the same number, and it is kept on the client.",
+            "The portal picks it: one more than the highest all-digit contact company number in Maconomy. The contact company is created first under it, with the name, mailing address, email and phone; the customer follows under the same number, and it is kept on the client.",
             ReadBack: true),
     });
 

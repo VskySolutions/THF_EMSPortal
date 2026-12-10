@@ -53,3 +53,27 @@ public sealed record RemsApprovalTaskQuickCounts(
     IReadOnlyDictionary<string, int> RoundStatus,
     IReadOnlyDictionary<string, int> Status);
 
+
+/// <summary>
+/// Whose approvals the dashboard card reads. <see cref="TenantId"/> set means every request in the tenant
+/// (a Tenant Admin or Super Admin); otherwise the caller's own requests, which <see cref="RaisedOnly"/>
+/// narrows to the ones they raised.
+/// </summary>
+public sealed record RemsApprovalDashboardQuery(Guid UserId, Guid? TenantId, bool RaisedOnly, int Limit);
+
+/// <summary>One request out for approval. <see cref="TaskId"/> is set when the caller's own decision is the one awaited.</summary>
+public sealed record RemsApprovalDashboardRow(
+    Guid RemsId,
+    string RemsNumber,
+    string ClientName,
+    string? ClientNameSuffix,
+    Guid? TaskId,
+    DateTime SentOnUtc,
+    int ApprovedCount,
+    int ApproverCount);
+
+/// <summary>The caller's undecided tasks first, then the requests still with other approvers, with the size of each group.</summary>
+public sealed record RemsApprovalDashboard(
+    IReadOnlyList<RemsApprovalDashboardRow> Rows,
+    int AwaitingYouCount,
+    int WithOthersCount);

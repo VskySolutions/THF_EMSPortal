@@ -284,7 +284,7 @@ public sealed class OptionSetsController : ControllerBase
         OptionSet s, int itemCount, (int WithNumber, int Missing) maconomy, Func<Guid?, string?> nameOf) => new(
         s.Id, s.TenantId, s.Key, s.Name, s.ParentSetId,
         s.ItemSortMode.ToString(), s.IsSystem, s.IsClosed, s.IsActive, IsEditable(s), itemCount,
-        maconomy.WithNumber, maconomy.WithNumber > 0 ? maconomy.Missing : 0,
+        maconomy.WithNumber, maconomy.WithNumber > 0 ? maconomy.Missing : 0, s.IsMaconomyOption,
         nameOf(s.CreatedById), s.CreatedOnUtc, nameOf(s.UpdatedById), s.UpdatedOnUtc);
 
     /// <summary>The list plus its provenance block, which the detail page ends with.</summary>
@@ -292,6 +292,7 @@ public sealed class OptionSetsController : ControllerBase
         s.Id, s.TenantId, s.Key, s.Name, s.ParentSetId,
         s.ItemSortMode.ToString(), s.IsSystem, s.IsClosed, s.IsActive, IsEditable(s),
         OrderItems(s).Select(ToItem).ToList(),
+        OptionSetMaconomyResponse.From(s, ScopeTenantId),
         await RecordAudit.ForAsync(_users, s, cancellationToken));
 
     private static OptionSetItemResponse ToItem(OptionSetItem i) => new(
@@ -299,16 +300,17 @@ public sealed class OptionSetsController : ControllerBase
         i.IsDefault, i.IsActive, i.TenantId is null, i.BackgroundColor, i.TextColor, i.Icon, i.IsSystem,
         i.MetadataJson, i.MaconomyNumber);
 
+    // The sentence goes in the details: that is what the screens show.
     private IActionResult MapError(OptionSetException ex) => ex.Code switch
     {
         OptionSetErrorCodes.DuplicateKey or OptionSetErrorCodes.DuplicateValue
-            => Conflict(ApiResponseFactory.Error(ApiErrorCodes.DuplicateIdentifier, ex.Message, ex.Code)),
+            => Conflict(ApiResponseFactory.Error(ApiErrorCodes.DuplicateIdentifier, ex.Code, ex.Message)),
         OptionSetErrorCodes.ReadOnlyStandardSet or OptionSetErrorCodes.NoActiveTenant
             => StatusCode(StatusCodes.Status403Forbidden, ApiResponseFactory.Forbidden(ex.Message)),
         // A closed list and a system value are not the caller doing anything wrong — they are asking for
         // something the application does not allow of itself, which is a 409 rather than a bad request.
-        OptionSetErrorCodes.ClosedSet or OptionSetErrorCodes.SystemItem
-            => Conflict(ApiResponseFactory.Error(ApiErrorCodes.ValidationFailed, ex.Message, ex.Code)),
-        _ => BadRequest(ApiResponseFactory.Error(ApiErrorCodes.ValidationFailed, ex.Message, ex.Code)),
+        OptionSetErrorCodes.ClosedSet or OptionSetErrorCodes.SystemItem or OptionSetErrorCodes.MaconomyFed
+            => Conflict(ApiResponseFactory.Error(ApiErrorCodes.ValidationFailed, ex.Code, ex.Message)),
+        _ => BadRequest(ApiResponseFactory.Error(ApiErrorCodes.ValidationFailed, ex.Code, ex.Message)),
     };
 }

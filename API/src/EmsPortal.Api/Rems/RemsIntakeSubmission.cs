@@ -120,7 +120,7 @@ public sealed class RemsIntakeSubmission
     {
         var name = clientName ?? request.Client?.ClientName ?? string.Empty;
         // Assigned admin, CSE and the requester — less whoever did it themselves.
-        var recipients = new[] { request.AdminAssignedToId, request.CSEId, request.CreatedById }
+        var recipients = new[] { request.AdminAssignedToId, request.Client?.CSEId, request.CreatedById }
             .Where(id => id.HasValue && id != byUserId)
             .Select(id => id!.Value)
             .Distinct()

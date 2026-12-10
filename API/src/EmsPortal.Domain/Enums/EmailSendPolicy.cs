@@ -28,6 +28,7 @@ public static class EmailSendPolicy
         EmailTemplateKey.RemsFormSubmitted, // REMS external — form submitted to Admin + CSE
         EmailTemplateKey.RemsFormReceived,  // REMS external — confirmation to the client who submitted the form
         EmailTemplateKey.MaconomyConnectionDisabled, // operations — the tenant's developers, when the portal switches Maconomy off
+        EmailTemplateKey.MaconomyOptionListsSynced,  // operations — the tenant's developers, when the nightly option-list sync changed or failed
     };
 
     /// <summary>True when the template key is permitted to be delivered by email.</summary>

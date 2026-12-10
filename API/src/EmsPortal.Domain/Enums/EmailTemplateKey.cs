@@ -64,4 +64,10 @@ public enum EmailTemplateKey
     /// Sent only when the client submits it themselves. On the email allowlist.
     /// </summary>
     RemsFormReceived = 18,
+
+    /// <summary>
+    /// The nightly sync of the option lists fed from Maconomy changed a list or could not read one. Sent to
+    /// the developer addresses named on the tenant, never to its users. On the email allowlist.
+    /// </summary>
+    MaconomyOptionListsSynced = 19,
 }

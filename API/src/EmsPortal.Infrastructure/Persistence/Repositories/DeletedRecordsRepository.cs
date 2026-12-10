@@ -296,17 +296,6 @@ internal sealed class DeletedRecordsRepository : IDeletedRecordsRepository
     public async Task<string?> GetRestoreBlockerAsync(
         EntityType entityType, Guid entityId, CancellationToken cancellationToken = default)
     {
-        if (entityType == EntityType.Rems)
-        {
-            // The email was free for another client while this one was deleted, and an email belongs to one client.
-            var clientEmail = await _dbContext.RemsRequests.IgnoreQueryFilters()
-                .Where(r => r.Id == entityId && r.Deleted && r.Client!.Deleted)
-                .Select(r => r.Client!.PrimaryEmail).FirstOrDefaultAsync(cancellationToken);
-            return !string.IsNullOrWhiteSpace(clientEmail) && await _dbContext.Clients.AnyAsync(c => c.PrimaryEmail == clientEmail && c.MaconomyCustomerNumber == null, cancellationToken)
-                ? $"Another client now has the email {clientEmail}."
-                : null;
-        }
-
         if (entityType != EntityType.User)
         {
             return null;

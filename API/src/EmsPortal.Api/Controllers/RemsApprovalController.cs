@@ -488,7 +488,7 @@ public sealed class RemsApprovalController : ControllerBase
         // The audit actors, each request's CSE and each row's approvers, resolved in one read: a name
         // lookup per row would be one round trip per task. A tenant-wide row names its whole round.
         var auditNames = await _users.GetFullNamesAsync(
-            tasks.SelectMany(t => new[] { t.CreatedById, t.UpdatedById, t.Request?.CSEId, t.Request?.MaconomyJobSyncedById, (Guid?)t.ApproverId }
+            tasks.SelectMany(t => new[] { t.CreatedById, t.UpdatedById, t.Request?.Client?.CSEId, t.Request?.MaconomyJobSyncedById, (Guid?)t.ApproverId }
                     .Concat(tenantScope is null
                         ? Array.Empty<Guid?>()
                         : t.Request!.ApprovalTasks.Where(o => o.RoundNumber == t.RoundNumber).Select(o => (Guid?)o.ApproverId)))
@@ -534,7 +534,7 @@ public sealed class RemsApprovalController : ControllerBase
                 request.Id, request.Id, request.RemsNumber,
                 client?.ClientName ?? string.Empty,
                 client?.Person?.Suffix,
-                RemsWorkspaceMapper.UserRef(request.CSEId, auditNames),
+                RemsWorkspaceMapper.UserRef(request.Client?.CSEId, auditNames),
                 round.Tasks.Count(x => x.Status == RemsApprovalTaskStatus.Approved),
                 round.Tasks.Count(x => x.Status == RemsApprovalTaskStatus.Rejected),
                 round.Tasks.Count,
@@ -574,6 +574,28 @@ public sealed class RemsApprovalController : ControllerBase
                 : 0,
             await _tasks.CountAwaitingDecisionAsync(me, InboxTenantScope(), cancellationToken));
         return Ok(ApiResponseFactory.Success(counts, "Menu counts retrieved."));
+    }
+
+    /// <summary>
+    /// The dashboard's Pending Approvals card: what waits on the caller first, then the requests still with
+    /// other approvers. Those are the tenant's for a Tenant Admin or Super Admin and the caller's own for
+    /// everybody else, where an Admin's own are the ones they raised, as My Requests reads for them.
+    /// </summary>
+    [HttpGet("approval-tasks/dashboard")]
+    [Authorize]
+    [ProducesResponseType<ApiResponse<RemsApprovalDashboard>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ApprovalDashboard([FromQuery] int limit = 5, CancellationToken cancellationToken = default)
+    {
+        if (User.GetUserId() is not { } me)
+        {
+            return Unauthorized(ApiResponseFactory.Unauthorized("No user context."));
+        }
+
+        var tenantScope = InboxTenantScope();
+        var raisedOnly = tenantScope is null && RemsSetupAccess.IsRemsAdmin(User);
+        var card = await _tasks.GetDashboardAsync(
+            new RemsApprovalDashboardQuery(me, tenantScope, raisedOnly, Math.Clamp(limit, 1, 20)), cancellationToken);
+        return Ok(ApiResponseFactory.Success(card, "Approval dashboard retrieved."));
     }
 
     /// <summary>
@@ -838,7 +860,7 @@ public sealed class RemsApprovalController : ControllerBase
             {
                 involved.Add(sender);
             }
-            if (request.CSEId is { } cse)
+            if (request.Client?.CSEId is { } cse)
             {
                 involved.Add(cse);
             }
@@ -955,7 +977,7 @@ public sealed class RemsApprovalController : ControllerBase
         {
             recipients.Add(sender);
         }
-        if (rems.CSEId is { } cse)
+        if (rems.Client?.CSEId is { } cse)
         {
             recipients.Add(cse);
         }
@@ -1146,7 +1168,7 @@ public sealed class RemsApprovalController : ControllerBase
         {
             ids.Add(director);
         }
-        if (request.CSEId is { } cse)
+        if (request.Client?.CSEId is { } cse)
         {
             ids.Add(cse);
         }
@@ -1158,7 +1180,7 @@ public sealed class RemsApprovalController : ControllerBase
     private static RemsApproverRole RoleFor(
         RemsRequest request, IReadOnlyList<Guid> managingShareholderIds, Guid userId)
     {
-        if (request.CSEId == userId)
+        if (request.Client?.CSEId == userId)
         {
             return RemsApproverRole.CSE;
         }
@@ -1402,7 +1424,7 @@ public sealed class RemsApprovalController : ControllerBase
         var names = await _users.GetFullNamesAsync(
             EngagementUserIds(request)
                 .Concat(round.Tasks.Select(t => t.ApproverId))
-                .Concat(new[] { round.SentByUserId, request.AdminAssignedToId, request.CSEId, request.CreatedById, task.CreatedById, task.UpdatedById }
+                .Concat(new[] { round.SentByUserId, request.AdminAssignedToId, request.Client?.CSEId, request.CreatedById, task.CreatedById, task.UpdatedById }
                     .Where(id => id.HasValue).Select(id => id!.Value)),
             cancellationToken);
 
@@ -1415,7 +1437,7 @@ public sealed class RemsApprovalController : ControllerBase
             request.Type!.Value, request.Status!.Value, client.ClientEmail, client.ClientPhone,
             client.EntityType?.Value, emsFormState, clientSubmissionState,
             RemsWorkspaceMapper.UserRef(request.AdminAssignedToId, names),
-            RemsWorkspaceMapper.UserRef(request.CSEId, names),
+            RemsWorkspaceMapper.UserRef(request.Client?.CSEId, names),
             request.CreatedById is { } creator && names.TryGetValue(creator, out var creatorName) ? creatorName : null,
             request.CreatedOnUtc,
             request.Files.Where(f => !f.Deleted && f.Kind == RemsFileKind.Attachment)

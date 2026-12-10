@@ -17,9 +17,9 @@ public static class MaconomyContactCompanyDataMapping
     private static readonly string[] Shared =
     {
         MaconomyCustomerDataMapping.NameField,
-        MaconomyCustomerDataMapping.PhysicalLine1Field, MaconomyCustomerDataMapping.PhysicalLine2Field,
-        MaconomyCustomerDataMapping.PhysicalCityField, MaconomyCustomerDataMapping.PhysicalCountryField,
-        MaconomyCustomerDataMapping.PhysicalZipCodeField,
+        MaconomyCustomerDataMapping.MailingLine1Field, MaconomyCustomerDataMapping.MailingLine2Field,
+        MaconomyCustomerDataMapping.MailingCityField, MaconomyCustomerDataMapping.MailingCountryField,
+        MaconomyCustomerDataMapping.MailingZipCodeField,
         MaconomyCustomerDataMapping.EmailField, MaconomyCustomerDataMapping.PhoneField,
     };
 

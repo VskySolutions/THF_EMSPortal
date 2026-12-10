@@ -41,7 +41,6 @@ namespace EmsPortal.Api.Controllers;
 public sealed class RemsRequestsController : ControllerBase
 {
     private const string CodeNotDeletable = "REMS_REQUEST_NOT_DELETABLE";
-    private const string CodeDuplicateEmail = "REMS_DUPLICATE_CLIENT_EMAIL";
     private const string CodeClientLocked = "REMS_CLIENT_LOCKED";
     private const string CodeNewClientNotAllowed = "REMS_NEW_CLIENT_NOT_ALLOWED";
     private const string CodeMaconomyCustomerNotFound = "REMS_MACONOMY_CUSTOMER_NOT_FOUND";
@@ -130,6 +129,8 @@ public sealed class RemsRequestsController : ControllerBase
         [FromQuery] string? remsNumber = null,
         // A REMS.ClientSubmissionState code: the Client Submission column's values.
         [FromQuery] string? clientSubmissionState = null,
+        // A REMS.Department code: the Department column's values.
+        [FromQuery] string? department = null,
         [FromQuery] string? scope = null,
         [FromQuery] string? poolScope = null,
         // "mine" or "all" (the default), the My Requests toggle.
@@ -150,11 +151,11 @@ public sealed class RemsRequestsController : ControllerBase
             createdFrom, createdTo, ParseScope(scope), ParsePoolFilter(poolScope),
             ParseOwnership(ownership), new SortRequest(sortBy, descending), page, limit,
             cseUserId, emsFormState, entityType, clientPersonIds, clientSubmissionState, updatedFrom, updatedTo,
-            RemsNumber: remsNumber);
+            RemsNumber: remsNumber, Department: department);
         var (items, total) = await _rems.ListRequestsAsync(options, cancellationToken);
 
         var names = await _users.GetFullNamesAsync(
-            items.SelectMany(r => new[] { r.AdminAssignedToId, r.CSEId, r.CreatedById, r.UpdatedById, r.MaconomyJobSyncedById })
+            items.SelectMany(r => new[] { r.AdminAssignedToId, r.Client?.CSEId, r.CreatedById, r.UpdatedById, r.MaconomyJobSyncedById })
                 .Where(id => id.HasValue).Select(id => id!.Value),
             cancellationToken);
         foreach (var item in items)
@@ -233,6 +234,8 @@ public sealed class RemsRequestsController : ControllerBase
         [FromQuery] string? remsNumber = null,
         // A REMS.ClientSubmissionState code: the Client Submission column's values.
         [FromQuery] string? clientSubmissionState = null,
+        // A REMS.Department code: the Department column's values.
+        [FromQuery] string? department = null,
         [FromQuery] string? scope = null,
         [FromQuery] string? poolScope = null,
         [FromQuery] string? ownership = null,
@@ -248,7 +251,7 @@ public sealed class RemsRequestsController : ControllerBase
             createdFrom, createdTo, ParseScope(scope), ParsePoolFilter(poolScope),
             ParseOwnership(ownership), SortRequest.Default, Page: 1, Limit: 1,
             cseUserId, emsFormState, entityType, clientPersonIds, clientSubmissionState, updatedFrom, updatedTo,
-            RemsNumber: remsNumber);
+            RemsNumber: remsNumber, Department: department);
         var counts = await _rems.CountQuickFiltersAsync(options, cancellationToken);
         return Ok(ApiResponseFactory.Success(counts, "REMS request quick-filter counts retrieved."));
     }
@@ -342,12 +345,6 @@ public sealed class RemsRequestsController : ControllerBase
                 request.ExistingClientReferenceId = matchedClient.Id;
                 if (type == RemsRequestTypes.BrandNewClient) type = RemsRequestTypes.ExistingClient;
             }
-
-            if (await RejectDuplicateClientEmailAsync(
-                    request.ExistingClientReferenceId, request.CustomerEmail, null, cancellationToken) is { } emailClash)
-            {
-                return emailClash;
-            }
         }
 
         // Neither a Maconomy customer nor a client on file: this save would file somebody new.
@@ -376,7 +373,6 @@ public sealed class RemsRequestsController : ControllerBase
             TypeId = await _codes.RequireRemsIdAsync(RemsOptionSetKeys.Type, type, cancellationToken),
             StatusId = await _codes.RequireRemsIdAsync(
                 RemsOptionSetKeys.Status, RemsRequestStatuses.Draft, cancellationToken),
-            CSEId = request.CSEId,
             OnBehalfOfUserId = seat?.PrincipalUserId,
         };
         var details = new ClientDetails(
@@ -533,17 +529,12 @@ public sealed class RemsRequestsController : ControllerBase
             }
         }
 
-        // Nor is it a duplicate of its own email — while it stays this request's client. Once somebody
-        // else shares the record a changed name files a SECOND one, and that one would be the duplicate.
+        // Whether it stays this request's client. Once somebody else shares the record, a changed name
+        // files a SECOND one.
         var keepsOwnClient = ownClient is not null
             && (await IsOwnToRewriteAsync(rems, ownClient, cancellationToken)
                 || ClientShape.Of(details).Describes(ownClient));
         var referenceId = request.ExistingClientReferenceId ?? (staysLinked ? rems.ClientId : null);
-        if (await RejectDuplicateClientEmailAsync(
-                referenceId, details.Email, keepsOwnClient ? ownClient!.Id : null, cancellationToken) is { } emailClash)
-        {
-            return emailClash;
-        }
 
         // As on create: a save that leaves the request with nobody on file to name would file somebody new.
         if (!sameMaconomyClient && maconomyClient is null && referenceId is null && !keepsOwnClient && !MayFileNewClient())
@@ -556,7 +547,6 @@ public sealed class RemsRequestsController : ControllerBase
         {
             rems.TypeId = await _codes.RequireRemsIdAsync(RemsOptionSetKeys.Type, request.Type, cancellationToken);
         }
-        if (request.CSEId.HasValue) rems.CSEId = request.CSEId;
 
         // The client IS the master record now, so this is where an edited name, suffix, email or mobile
         // actually lands.
@@ -794,7 +784,7 @@ public sealed class RemsRequestsController : ControllerBase
 
         // Who the admin is handing it to.
         var toCse = string.Equals(request.ReturnTo, RemsSendBackTargets.Cse, StringComparison.OrdinalIgnoreCase);
-        if (toCse && rems.CSEId is null)
+        if (toCse && rems.Client?.CSEId is null)
         {
             return BadRequest(ApiResponseFactory.Error(
                 ApiErrorCodes.ValidationFailed, "Cannot send back.",
@@ -806,7 +796,7 @@ public sealed class RemsRequestsController : ControllerBase
                 ApiErrorCodes.ValidationFailed, "Cannot send back.",
                 "The person who raised this request has not named a REMS delegate, so their rework cannot be handed to the CSE. Send it to the initiator instead."));
         }
-        var returnedTo = toCse ? rems.CSEId : rems.CreatedById;
+        var returnedTo = toCse ? rems.Client?.CSEId : rems.CreatedById;
 
         // The send-back IS the status change: a history row to returned_to_initiator with the reason and
         // who it went to, open while it is the latest row.
@@ -822,7 +812,7 @@ public sealed class RemsRequestsController : ControllerBase
             ? (await _users.GetFullNamesAsync(new[] { owner }, cancellationToken))
                 .TryGetValue(owner, out var name) ? name : null
             : null;
-        foreach (var userId in Recipients(rems.CreatedById, rems.CSEId))
+        foreach (var userId in Recipients(rems.CreatedById, rems.Client?.CSEId))
         {
             var forMe = userId == returnedTo;
             await _notifications.DispatchAsync(new CreateNotificationDto(
@@ -1023,7 +1013,6 @@ public sealed class RemsRequestsController : ControllerBase
             TypeId = await _codes.RequireRemsIdAsync(RemsOptionSetKeys.Type, RemsRequestTypes.ExistingClient, cancellationToken),
             StatusId = await _codes.RequireRemsIdAsync(RemsOptionSetKeys.Status, RemsRequestStatuses.Draft, cancellationToken),
             ClientId = source.ClientId,
-            CSEId = source.CSEId,
             OnBehalfOfUserId = seat?.PrincipalUserId,
             CopiedFromRemsId = source.Id,
             DepartmentId = source.DepartmentId,
@@ -1122,7 +1111,7 @@ public sealed class RemsRequestsController : ControllerBase
             return Refusal(CodeNotSubmittable, "Only a draft can be submitted for review.");
         }
         // The same bar as sending the form, less the email the form needs.
-        if (rems.CSEId is null || rems.Client?.EntityTypeId is null)
+        if (rems.Client?.CSEId is null || rems.Client?.EntityTypeId is null)
         {
             return Refusal(CodeNotSubmittable, "Name a CSE and an entity type under Client Information first.");
         }
@@ -1198,7 +1187,8 @@ public sealed class RemsRequestsController : ControllerBase
         // The ambient tenant filter pins the search to the caller's active tenant.
         var items = await _clients.LookupAsync(term, entityType, ClientLookupLimit, cancellationToken);
 
-        var results = items.Select(ToLookupItem).ToList();
+        var holders = await CseHoldersAsync(cancellationToken);
+        var results = items.Select(c => ToLookupItem(c, holders, excludingRemsId)).ToList();
         return Ok(ApiResponseFactory.Success(results, "Clients retrieved."));
     }
 
@@ -1215,19 +1205,20 @@ public sealed class RemsRequestsController : ControllerBase
         }
 
         await _maconomy.HydrateAsync(client, cancellationToken);
-        return Ok(ApiResponseFactory.Success(ToLookupItem(client), "Client retrieved."));
+        return Ok(ApiResponseFactory.Success(
+            ToLookupItem(client, await CseHoldersAsync(cancellationToken), excludingRemsId), "Client retrieved."));
     }
 
     /// <summary>
-    /// Whether a NEW client's name or email already belongs to a client on file: the two checks the save
-    /// makes, asked first so the form can say so beside the field.
+    /// Whether a NEW organisation's name already belongs to a client on file: the check the save makes,
+    /// asked first so the form can link them. An email is not checked: clients may share one.
     /// </summary>
     /// <param name="remsId">The request being edited, whose own client is not a duplicate of itself.</param>
     [HttpGet("/api/rems/clients/on-file")]
     [RequirePermission(Permissions.RemsRequestsCreate)]
     [ProducesResponseType<ApiResponse<RemsClientOnFile>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ClientOnFile(
-        [FromQuery] string? name, [FromQuery] string? email, [FromQuery] Guid? remsId,
+        [FromQuery] string? name, [FromQuery] Guid? remsId,
         CancellationToken cancellationToken)
     {
         var rems = remsId is { } id ? await _rems.GetByIdAsync(id, cancellationToken) : null;
@@ -1235,13 +1226,8 @@ public sealed class RemsRequestsController : ControllerBase
 
         // Only an organisation is linked by its name — two people called John Smith are two clients.
         var byName = await FindSoleClientByExactNameAsync(name, organisation: true, ownClientId, cancellationToken);
-        var byEmail = Normalize(email) is { } address
-            ? (await _clients.FindByEmailAsync(address, ownClientId, cancellationToken)).FirstOrDefault()
-            : null;
 
-        var onFile = new RemsClientOnFile(
-            byName is null ? null : await ToLookupItemAsync(byName, cancellationToken),
-            byEmail is null ? null : await ToLookupItemAsync(byEmail, cancellationToken));
+        var onFile = new RemsClientOnFile(byName is null ? null : await ToLookupItemAsync(byName, remsId, cancellationToken));
         return Ok(ApiResponseFactory.Success(onFile, "Checked against the clients on file."));
     }
 
@@ -1267,12 +1253,13 @@ public sealed class RemsRequestsController : ControllerBase
         try
         {
             var found = await _maconomy.SearchAsync(tenantId, q, cancellationToken);
+            var holders = await CseHoldersAsync(cancellationToken);
             var items = new List<RemsClientLookupItem>(found.Customers.Count);
             foreach (var customer in found.Customers)
             {
                 // TODO(rems-v2): one read per customer — IClientRepository has no batch lookup by Maconomy number.
                 var onFile = await _clients.FindByMaconomyNumberAsync(customer.Number, cancellationToken);
-                items.Add(ToLookupItem(customer, onFile?.Id, onFile?.EntityType?.Value));
+                items.Add(ToLookupItem(customer, onFile, holders, excludingRemsId));
             }
             return Ok(ApiResponseFactory.Success(
                 new RemsMaconomyLookup(RemsMaconomyLookupStatuses.Ok, null, found.More, items),
@@ -1322,7 +1309,7 @@ public sealed class RemsRequestsController : ControllerBase
 
         var client = await _clients.FindByMaconomyNumberAsync(customer.Number, cancellationToken);
         return Ok(ApiResponseFactory.Success(
-            ToLookupItem(customer, client?.Id, client?.EntityType?.Value), "Maconomy client retrieved."));
+            ToLookupItem(customer, client, await CseHoldersAsync(cancellationToken), excludingRemsId), "Maconomy client retrieved."));
     }
 
     /// <summary>The tenant's Admin and Super Admin users.</summary>
@@ -1354,6 +1341,34 @@ public sealed class RemsRequestsController : ControllerBase
             .OrderBy(o => o.Name)
             .ToList();
         return Ok(ApiResponseFactory.Success(options, "Admins retrieved."));
+    }
+
+    /// <summary>
+    /// The tenant's active users without its Tenant Admins and Super Admins: who the Engagement Executive
+    /// and Billing Manager pickers offer.
+    /// </summary>
+    [HttpGet("/api/rems/staff")]
+    [RequirePermission(Permissions.RemsRequestsRead)]
+    [ProducesResponseType<ApiResponse<IEnumerable<RemsAdminOption>>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Staff(CancellationToken cancellationToken)
+    {
+        if (User.GetActiveTenantId() is not { } tenantId)
+        {
+            return Ok(ApiResponseFactory.Success(Array.Empty<RemsAdminOption>(), "No active tenant."));
+        }
+
+        // The repository loads each user's assignments already filtered to this tenant.
+        var candidates = (await _users.ListActiveByTenantAsync(tenantId, cancellationToken))
+            .Where(u => !u.TenantRoles.Any(r => !r.Deleted
+                && (r.RoleEntity?.Name ?? r.Role.ToString()) is Roles.TenantAdmin or Roles.SuperAdmin))
+            .ToList();
+
+        var names = await _users.GetFullNamesAsync(candidates.Select(u => u.Id), cancellationToken);
+        var options = candidates
+            .Select(u => new RemsAdminOption(u.Id, names.TryGetValue(u.Id, out var n) ? n : u.DisplayName, u.Email))
+            .OrderBy(o => o.Name)
+            .ToList();
+        return Ok(ApiResponseFactory.Success(options, "Staff retrieved."));
     }
 
     // -------------------- Helpers --------------------
@@ -1392,7 +1407,7 @@ public sealed class RemsRequestsController : ControllerBase
     private static bool CanSee(RemsRequest r, Guid me, bool privileged)
         => IsDraft(r)
             ? privileged || IsMine(r, me)
-            : privileged || IsMine(r, me) || r.AdminAssignedToId == me || r.CSEId == me;
+            : privileged || IsMine(r, me) || r.AdminAssignedToId == me || r.Client?.CSEId == me;
 
     /// <summary>
     /// Record-level READ of one request: open to everyone once it has left its draft (the read-only page
@@ -1466,22 +1481,23 @@ public sealed class RemsRequestsController : ControllerBase
     }
 
     /// <summary>The picker's row for a client found by a partial read, re-read whole so its option items are on it.</summary>
-    private async Task<RemsClientLookupItem> ToLookupItemAsync(Client client, CancellationToken cancellationToken)
+    private async Task<RemsClientLookupItem> ToLookupItemAsync(Client client, Guid? remsId, CancellationToken cancellationToken)
     {
         var whole = await _clients.GetByIdAsync(client.Id, cancellationToken) ?? client;
         await _maconomy.HydrateAsync(whole, cancellationToken);
-        return ToLookupItem(whole);
+        return ToLookupItem(whole, await CseHoldersAsync(cancellationToken), remsId);
     }
 
     /// <summary>The name in PARTS, not one joined string, so the form never has to guess where it splits.</summary>
-    private static RemsClientLookupItem ToLookupItem(Client client)
+    /// <param name="remsId">The request asking, which may change a CSE it chose itself.</param>
+    private static RemsClientLookupItem ToLookupItem(Client client, IReadOnlyList<User> cseHolders, Guid? remsId)
     {
         if (client.IsMaconomyClient)
         {
             // Read off Maconomy, or the stand-in name alone while it cannot be read.
             var customer = client.Maconomy
                 ?? new MaconomyClientDetails(client.MaconomyCustomerNumber!, client.ClientName, null, null, null);
-            return ToLookupItem(customer, client.Id, client.EntityType?.Value);
+            return ToLookupItem(customer, client, cseHolders, remsId);
         }
 
         var person = client.Person;
@@ -1494,7 +1510,9 @@ public sealed class RemsRequestsController : ControllerBase
             EntityTypeOf(client),
             null,
             client.Industry?.Value,
-            client.PrimaryPhoneCountryCode);
+            client.PrimaryPhoneCountryCode,
+            RemsClientCse.Of(client, cseHolders),
+            RemsClientCse.IsLocked(client, remsId, cseHolders));
     }
 
     /// <summary>
@@ -1512,14 +1530,25 @@ public sealed class RemsRequestsController : ControllerBase
     }
 
     /// <summary>A Maconomy customer in the picker's shape. The name is Maconomy's one string: it has no parts and no suffix.</summary>
-    private static RemsClientLookupItem ToLookupItem(MaconomyClientDetails customer, Guid? clientId, string? lastFiledUnder)
+    /// <param name="onFile">The client record already naming the customer, when a request has picked them before.</param>
+    private static RemsClientLookupItem ToLookupItem(
+        MaconomyClientDetails customer, Client? onFile, IReadOnlyList<User> cseHolders, Guid? remsId)
     {
-        var entityType = customer.EntityType ?? lastFiledUnder;
+        var entityType = customer.EntityType ?? onFile?.EntityType?.Value;
+        // Maconomy's account manager is the CSE where it names one; a customer on file may hold one of their own.
+        var maconomyCse = RemsClientCse.FromMaconomy(customer, cseHolders);
         return new(
-            clientId, customer.Name, customer.Email, customer.Phone, null, string.Empty, string.Empty, null,
+            onFile?.Id, customer.Name, customer.Email, customer.Phone, null, string.Empty, string.Empty, null,
             entityType is not null && !RemsClientEntityType.IsIndividual(entityType),
-            entityType, customer.Number, customer.Industry);
+            entityType, customer.Number, customer.Industry,
+            CseUserId: maconomyCse ?? (onFile is null ? null : RemsClientCse.Of(onFile, cseHolders)),
+            IsCseLocked: maconomyCse is not null || (onFile is not null && RemsClientCse.IsLocked(onFile, remsId, cseHolders)));
     }
+
+    private async Task<IReadOnlyList<User>> CseHoldersAsync(CancellationToken cancellationToken)
+        => User.GetActiveTenantId() is { } tenantId
+            ? await RemsClientCse.HoldersAsync(_users, tenantId, cancellationToken)
+            : Array.Empty<User>();
 
     /// <summary>A Maconomy customer as a request's client: the record that names them, and whether this save is what creates it.</summary>
     private sealed record MaconomyPick(Client Client, bool IsNew);
@@ -1548,9 +1577,15 @@ public sealed class RemsRequestsController : ControllerBase
                 $"Maconomy has no customer {customerNumber}. Search for the client again and pick them from the results.")));
         }
 
+        var cseHolders = await RemsClientCse.HoldersAsync(_users, tenantId, cancellationToken);
         if (await _clients.FindByMaconomyNumberAsync(customer.Number, cancellationToken) is { } onFile)
         {
             onFile.Maconomy = customer;
+            // Maconomy's account manager, where it names one, is the client's CSE from this pick on.
+            if (RemsClientCse.Apply(onFile, Guid.Empty, null, cseHolders))
+            {
+                _clients.Update(onFile);
+            }
             return (new MaconomyPick(onFile, IsNew: false), null);
         }
 
@@ -1565,6 +1600,7 @@ public sealed class RemsRequestsController : ControllerBase
             LegalName = Normalize(customer.Name) ?? EmsPortal.Domain.Entities.Client.MaconomyPlaceholderName(customer.Number),
             EntityTypeId = await _codes.RemsIdAsync(RemsOptionSetKeys.EntityType, customer.EntityType, cancellationToken),
             IndustryId = await _codes.RemsIdAsync(RemsOptionSetKeys.Industry, customer.Industry, cancellationToken),
+            CSEId = RemsClientCse.FromMaconomy(customer, cseHolders),
             Maconomy = customer,
         };
         return (new MaconomyPick(client, IsNew: true), null);
@@ -1866,46 +1902,6 @@ public sealed class RemsRequestsController : ControllerBase
         return space < 0 ? (trimmed, string.Empty) : (trimmed[..space], trimmed[(space + 1)..].Trim());
     }
 
-    /// <summary>
-    /// The 409 for giving a client an email another client already holds, or null to carry on. It is
-    /// given to a brand-new client, and to one on file whose record has none.
-    /// </summary>
-    private async Task<IActionResult?> RejectDuplicateClientEmailAsync(
-        Guid? existingClientReferenceId, string? email, Guid? excludingClientId, CancellationToken cancellationToken)
-    {
-        var trimmed = Normalize(email);
-        if (trimmed is null)
-        {
-            return null;
-        }
-
-        if (existingClientReferenceId is { } linkedId)
-        {
-            // A client on file keeps the email their record holds, so nothing is being given. Nor is
-            // anything given to a Maconomy customer, whose email is Maconomy's to hold.
-            if (await _clients.GetByIdAsync(linkedId, cancellationToken) is not { } linked
-                || linked.IsMaconomyClient
-                || !string.IsNullOrWhiteSpace(linked.PrimaryEmail))
-            {
-                return null;
-            }
-
-            excludingClientId = linkedId;
-        }
-
-        if ((await _clients.FindByEmailAsync(trimmed, excludingClientId, cancellationToken)).FirstOrDefault() is not { } holder)
-        {
-            return null;
-        }
-
-        await _maconomy.HydrateAsync(holder, cancellationToken);
-        return StatusCode(StatusCodes.Status409Conflict, ApiResponseFactory.Error(
-            CodeDuplicateEmail,
-            "A client is already on file with that email address.",
-            $"“{holder.ClientName}” is already on file with the email {trimmed}. Search for them in the "
-                + "Client box and pick them, or give a different address — an email belongs to one client."));
-    }
-
     /// <summary>The 400 for a client reference that does not name a client, or null to carry on.</summary>
     private async Task<IActionResult?> RejectUnknownClientReferenceAsync(
         Guid? existingClientReferenceId, CancellationToken cancellationToken)
@@ -2049,7 +2045,7 @@ public sealed class RemsRequestsController : ControllerBase
             r.Id, r.RemsNumber, ClientNameOf(r), client?.Person?.Suffix,
             r.Type!.Value, r.CreatedOnUtc, r.Status!.Value,
             client?.ClientEmail, client?.ClientPhone,
-            UserRefOf(r.AdminAssignedToId, names), UserRefOf(r.CSEId, names),
+            UserRefOf(r.AdminAssignedToId, names), UserRefOf(r.Client?.CSEId, names),
             client?.EntityType?.Value, ems, submission,
             NameOf(names, r.CreatedById), NameOf(names, r.UpdatedById), r.UpdatedOnUtc,
             ActionsFor(r, me, privileged),
@@ -2057,7 +2053,9 @@ public sealed class RemsRequestsController : ControllerBase
             MaconomySync: SyncViewFor(r, syncEnabled, canSync),
             MaconomyJobSync: JobSyncViewFor(r, jobContext, canSync, names),
             CopiedFrom: CopiedFromOf(r),
-            IntakeReused: RemsDerived.IsIntakeReused(r));
+            IntakeReused: RemsDerived.IsIntakeReused(r),
+            InviteSentOnUtc: r.InviteSentOnUtc,
+            Department: r.Department?.Value);
     }
 
     /// <summary>Whether the caller's tenant posts approved new clients to Maconomy right now.</summary>
@@ -2081,7 +2079,7 @@ public sealed class RemsRequestsController : ControllerBase
         var names = await _users.GetFullNamesAsync(
             new[]
             {
-                rems.AdminAssignedToId, rems.CSEId, rems.CreatedById, rems.UpdatedById, rems.MaconomyJobSyncedById,
+                rems.AdminAssignedToId, rems.Client?.CSEId, rems.CreatedById, rems.UpdatedById, rems.MaconomyJobSyncedById,
                 rems.IntakeCompletedByUserId, rems.Client?.IntakeSubmittedByUserId,
             }.Where(x => x.HasValue).Select(x => x!.Value),
             cancellationToken);
@@ -2096,7 +2094,7 @@ public sealed class RemsRequestsController : ControllerBase
 
         // Asked only where a CSE is actually named: with none, the send-back dialog has one answer anyway
         // and there is nothing for a delegation lookup to decide.
-        var canSendBackToCse = rems.CSEId is not null
+        var canSendBackToCse = rems.Client?.CSEId is not null
             && await RemsSetupAccess.InitiatorHasCoverAsync(_delegations, rems, cancellationToken);
 
         // A Maconomy customer's name is one string from Maconomy: it has no parts to give the form.
@@ -2128,7 +2126,7 @@ public sealed class RemsRequestsController : ControllerBase
             // Both are the client master's id now: the reference when the request names a client on file,
             // and the record the client is either way.
             IsLinked(rems) ? rems.ClientId : null, rems.ClientId,
-            UserRefOf(rems.AdminAssignedToId, names), UserRefOf(rems.CSEId, names),
+            UserRefOf(rems.AdminAssignedToId, names), UserRefOf(rems.Client?.CSEId, names),
             form.EntityType, ems, submission, files,
             RecordAudit.From(rems, RecordAudit.Names(names)),
             ActionsFor(rems, me, privileged),
@@ -2147,7 +2145,9 @@ public sealed class RemsRequestsController : ControllerBase
             FormSent: rems.InviteSentOnUtc is not null,
             CanCompleteIntake: canCompleteIntake,
             IntakeCompletedBy: NameOf(names, rems.IntakeCompletedByUserId),
-            CustomerMobileCountryCode: client is { IsMaconomyClient: false } ? client.PrimaryPhoneCountryCode : null);
+            CustomerMobileCountryCode: client is { IsMaconomyClient: false } ? client.PrimaryPhoneCountryCode : null,
+            IsCseLocked: client is not null
+                && RemsClientCse.IsLocked(client, rems.Id, await RemsClientCse.HoldersAsync(_users, rems.TenantId, cancellationToken)));
     }
 
     /// <summary>The client's intake link while the form is out with them, or null.</summary>

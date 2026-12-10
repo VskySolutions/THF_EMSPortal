@@ -43,7 +43,7 @@
       {{ emptyText }}
     </q-card-section>
 
-    <q-dialog v-model="editOpen">
+    <q-dialog v-model="editOpen" persistent>
       <q-card class="mdp__dialog">
         <q-card-section class="text-subtitle1 text-primary">
           {{ form.id ? "Edit delegate" : "Add delegate" }}

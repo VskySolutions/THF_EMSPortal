@@ -50,7 +50,7 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
             .Include(r => r.JobType)
             .Include(r => r.Department)
             // The people, for the Maconomy Number on each user record.
-            .Include(r => r.CSE)
+            .Include(r => r.Client).ThenInclude(c => c!.CSE)
             .Include(r => r.EngagementExecutive)
             .Include(r => r.BillingManager)
             .Include(r => r.CommissionSplits.Where(s => !s.Deleted)).ThenInclude(s => s.Employee)
@@ -175,6 +175,7 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
         var withOptions = query
             .Include(r => r.Type)
             .Include(r => r.Status)
+            .Include(r => r.Department)
             .Include(r => r.CopiedFrom)
             .Include(r => r.Client).ThenInclude(c => c!.Person)
             .Include(r => r.Client).ThenInclude(c => c!.EntityType);
@@ -184,14 +185,17 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
             .Add("clientName", r => r.Client!.Person != null ? r.Client.Person.ClientDisplayName : r.Client!.LegalName, r => r.RemsNumber)
             .Add("status", r => r.Status!.Value, r => r.UpdatedOnUtc)
             .Add("assignedAdmin", r => actors.Where(a => a.Id == r.AdminAssignedToId).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
-            .Add("cse", r => actors.Where(a => a.Id == r.CSEId).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
+            .Add("cse", r => actors.Where(a => a.Id == r.Client!.CSEId).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
             .Add("emsFormState", r => r.FormSubmittedOnUtc != null ? 3 : r.InviteSentOnUtc != null ? 2 : r.InviteCode != null ? 1 : 0, r => r.RemsNumber)
             .Add("clientSubmissionState", r => r.FormSubmittedOnUtc != null ? 2 : r.InviteSentOnUtc != null ? 1 : 0, r => r.RemsNumber)
             .Add("entityType", r => r.Client!.EntityType != null ? r.Client.EntityType.Value : null, r => r.RemsNumber)
+            .Add("department", r => r.Department != null ? r.Department.Label : null, r => r.RemsNumber)
             .Add("customerEmail", r => r.Client!.PrimaryEmail, r => r.RemsNumber)
             .Add("customerMobileNumber", r => r.Client!.PrimaryPhone, r => r.RemsNumber)
             .Add("createdBy", r => actors.Where(a => a.Id == r.CreatedById).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
             .Add("updatedBy", r => actors.Where(a => a.Id == r.UpdatedById).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
+            // The dashboard's Awaiting Customers card: longest with the client first.
+            .Add("inviteSentOnUtc", r => r.InviteSentOnUtc, r => r.RemsNumber)
             .Add("createdOnUtc", r => r.CreatedOnUtc)
             .Add("updatedOnUtc", r => r.UpdatedOnUtc, r => r.CreatedOnUtc);
         if (ClientColumnOf(options.Sort.SortBy) is { } column
@@ -275,7 +279,7 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
                     && (r.CreatedById == me || r.OnBehalfOfUserId == me || r.AdminAssignedToId == me)) ||
                 (r.Status!.Value != draft
                     && (r.CreatedById == me || r.OnBehalfOfUserId == me
-                        || r.AdminAssignedToId == me || r.CSEId == me)));
+                        || r.AdminAssignedToId == me || r.Client!.CSEId == me)));
     }
 
     private static IQueryable<RemsRequest> ApplyScope(IQueryable<RemsRequest> query, RemsRequestListOptions options)
@@ -336,7 +340,7 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
         }
         if (options.CseUserId is { } cseId)
         {
-            query = query.Where(r => r.CSEId == cseId);
+            query = query.Where(r => r.Client!.CSEId == cseId);
         }
         if (!string.IsNullOrWhiteSpace(options.EntityType))
         {
@@ -346,6 +350,11 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
         if (!string.IsNullOrWhiteSpace(options.EmsFormState))
         {
             query = query.WhereFormState(options.EmsFormState);
+        }
+        if (!string.IsNullOrWhiteSpace(options.Department))
+        {
+            var t = options.Department.Trim();
+            query = query.Where(r => r.Department != null && r.Department.Value == t);
         }
         if (!string.IsNullOrWhiteSpace(options.RemsNumber))
         {
@@ -426,7 +435,7 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
         }
         if (query.CseUserId is { } cseId)
         {
-            rems = rems.Where(r => r.CSEId == cseId);
+            rems = rems.Where(r => r.Client!.CSEId == cseId);
         }
         if (!string.IsNullOrWhiteSpace(query.RemsNumber))
         {
@@ -509,7 +518,7 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
             .Add("requestStatus", r => r.Status!.Value, r => r.UpdatedOnUtc)
             .Add("submittedOnUtc", r => r.FormSubmittedOnUtc, r => r.RemsNumber)
             .Add("assignedAdmin", r => actors.Where(a => a.Id == r.AdminAssignedToId).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
-            .Add("cse", r => actors.Where(a => a.Id == r.CSEId).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
+            .Add("cse", r => actors.Where(a => a.Id == r.Client!.CSEId).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
             .Add("createdBy", r => actors.Where(a => a.Id == r.CreatedById).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
             .Add("updatedBy", r => actors.Where(a => a.Id == r.UpdatedById).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
             .Add("createdOnUtc", r => r.CreatedOnUtc)
@@ -543,7 +552,7 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
                 r.FormSubmittedOnUtc != null,
                 r.FormSubmittedOnUtc,
                 r.AdminAssignedToId,
-                r.CSEId,
+                r.Client!.CSEId,
                 r.CreatedById,
                 r.CreatedOnUtc,
                 r.UpdatedById,
@@ -788,7 +797,7 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
                 r.Client!.EntityType != null ? r.Client.EntityType.Value : null,
                 r.Status!.Value,
                 r.AdminAssignedToId,
-                r.CSEId,
+                r.Client!.CSEId,
                 r.FormSubmittedOnUtc,
                 r.Client!.Relationships.Count(x => x.RelatedClient!.PersonId == null || x.FilingType == null || x.FilingType.Value != JointFiling),
                 r.CreatedById,

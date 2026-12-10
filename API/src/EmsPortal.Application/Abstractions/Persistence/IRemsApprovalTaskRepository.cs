@@ -44,6 +44,12 @@ public interface IRemsApprovalTaskRepository
     /// </summary>
     Task<(IReadOnlyList<RemsApprovalTask> Items, int Total)> ListTasksByApproverAsync(RemsApprovalTaskQuery query, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The dashboard's Pending Approvals card: the tasks waiting on the caller, longest waiting first, then
+    /// the requests in scope that are still with other approvers. No request is in both groups.
+    /// </summary>
+    Task<RemsApprovalDashboard> GetDashboardAsync(RemsApprovalDashboardQuery query, CancellationToken cancellationToken = default);
+
     Task<bool> IsApproverOnRequestAsync(Guid remsId, Guid userId, CancellationToken cancellationToken = default);
     Task<IReadOnlySet<Guid>> RequestsWithApproverAsync(IReadOnlyCollection<Guid> remsIds, Guid userId, CancellationToken cancellationToken = default);
     Task<Guid?> GetCurrentTaskIdOnRequestAsync(Guid remsId, Guid userId, CancellationToken cancellationToken = default);

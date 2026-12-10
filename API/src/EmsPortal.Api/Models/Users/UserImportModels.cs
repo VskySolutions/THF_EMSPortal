@@ -37,6 +37,15 @@ public sealed record UserImportRowResult(
 /// <summary>What the Role and Department cells may hold, for the template's second sheet.</summary>
 public sealed record UserImportOptions(IReadOnlyList<string> Roles, IReadOnlyList<string> Departments);
 
+/// <summary>A user as one line of the import file: every cell is what an import of it would read back unchanged.</summary>
+public sealed record UserExportRow(
+    string? MaconomyNumber, string? FirstName, string? LastName, string Email, string? Phone,
+    string? Department, string? Roles, string AccountStatus);
+
+/// <summary>SkippedCount is the Super Admins left out, whom an import may not update.</summary>
+public sealed record UserExportResponse(
+    IReadOnlyList<UserExportRow> Users, IReadOnlyList<string> Roles, IReadOnlyList<string> Departments, int SkippedCount);
+
 /// <summary>ReadyCount is every line an import would act on: the ones it creates and the ones it updates.</summary>
 public sealed record UserImportCheckResponse(
     int TotalCount, int ReadyCount, int ErrorCount, IReadOnlyList<UserImportRowResult> Rows,

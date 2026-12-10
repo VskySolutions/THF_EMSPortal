@@ -226,7 +226,7 @@
 import { formatPhone } from "utils/phoneNumber";
 import { ref, reactive, computed, watch, toRef, onMounted } from "vue";
 import { debounce } from "quasar";
-import { useRouter } from "vue-router";
+import { useRouter, useRoute } from "vue-router";
 import { remsApi, getApiErrorMessage, EntityType } from "services/api";
 import { useAuthStore } from "stores/auth";
 import { useSiteName } from "composables/useSiteName";
@@ -264,6 +264,7 @@ import { useRemsRowCounts } from "modules/rems/useRemsRowCounts";
 import EmailLogDialog from "modules/rems/components/EmailLogDialog.vue";
 
 const router = useRouter();
+const route = useRoute();
 const siteName = useSiteName();
 const auth = useAuthStore();
 const { showDeleted, canManageDeleted } = useDeletedRecords();
@@ -277,7 +278,7 @@ const auditColumns = useAuditColumns();
 const {
   typeLabel, typeHint, requestStatusOption, formStatusOption, submissionStateLabel, emsFormActivity,
   entityTypeLabel, entityTypeOption, entityTypeOptions, statusFilterOptions, formStateFilterOptions,
-  submissionStateFilterOptions, typeOptions, workAction
+  submissionStateFilterOptions, typeOptions, workAction, departmentLabel, departmentOptions
 } = useRemsMeta();
 
 const canCreate = computed(() => has(Permissions.RemsRequestsCreate));
@@ -354,6 +355,8 @@ const columns = computed(() => [
     default: true,
     ...(canSeeAdmins.value ? { filterOptions: cseFilterOptions.value } : { filterable: false })
   },
+  // Blank until the engagement setup names one.
+  { name: "department", label: "Department", field: (r) => (r.department ? departmentLabel(r.department) : "—"), align: "left", sortable: true, default: true, filterOptions: departmentOptions.value },
   { name: "emsFormState", label: "COP State", field: "emsFormState", align: "left", sortable: true, default: true, filterOptions: formStateFilterOptions.value },
   { name: "maconomySync", label: "Maconomy Client", field: (r) => maconomySyncLabel(r.maconomySync?.status), align: "left", sortable: true, default: true, filterable: false },
   { name: "maconomyJobSync", label: "Maconomy Engagement", field: (r) => r.maconomyJobSync?.jobNumber || maconomyJobSyncLabel(r.maconomyJobSync?.status), align: "left", sortable: false, default: true, filterable: false },
@@ -393,6 +396,7 @@ const listFilters = () => {
     type: filters.type || undefined,
     assignedAdminUserId: filters.assignedAdmin || undefined,
     cseUserId: filters.cse || undefined,
+    department: filters.department || undefined,
     emsFormState: filters.emsFormState || undefined,
     entityType: filters.entityType || undefined,
     clientSubmissionState: filters.clientSubmissionState || undefined,
@@ -441,6 +445,12 @@ watch(rows, (list) => syncCounts(list.map((r) => r.id)));
 useFilterMemory("rems-partner", {
   ownership, status: toRef(filters, "status"), emsFormState: toRef(filters, "emsFormState")
 }, { status: REMS_STATUS.DRAFT });
+// A dashboard card's link names the view it counted, so it wins over what was remembered.
+if ("status" in route.query) {
+  filters.status = route.query.status || null;
+  filters.emsFormState = null;
+  if (["mine", "all"].includes(route.query.ownership)) ownership.value = route.query.ownership;
+}
 
 // The column chips plus one per standalone filter, so everything narrowing the list is visible in the
 // same place and removable the same way.

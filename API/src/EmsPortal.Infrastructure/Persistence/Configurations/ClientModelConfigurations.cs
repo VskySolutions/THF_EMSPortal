@@ -34,6 +34,8 @@ internal sealed class ClientConfiguration : IEntityTypeConfiguration<Client>
         builder.HasOne(c => c.Person).WithMany().HasForeignKey(c => c.PersonId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(c => c.EntityType).WithMany().HasForeignKey(c => c.EntityTypeId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(c => c.Industry).WithMany().HasForeignKey(c => c.IndustryId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(c => c.CSE).WithMany().HasForeignKey(c => c.CSEId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<RemsRequest>().WithMany().HasForeignKey(c => c.CSESetByRemsId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(c => c.ReferralSource).WithMany().HasForeignKey(c => c.ReferralSourceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<RemsRequest>().WithMany().HasForeignKey(c => c.IntakeSubmittedRemsId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(c => c.IntakeSubmittedByUserId).OnDelete(DeleteBehavior.Restrict);

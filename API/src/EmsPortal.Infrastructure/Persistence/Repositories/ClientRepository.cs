@@ -63,15 +63,6 @@ internal sealed class ClientRepository : IClientRepository
             .Distinct()
             .ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<Client>> FindByEmailAsync(string email, Guid? excludingClientId, CancellationToken cancellationToken = default)
-    {
-        var wanted = email.Trim();
-        return await _dbContext.Clients
-            .Include(c => c.Person)
-            .Where(c => c.PrimaryEmail == wanted && (excludingClientId == null || c.Id != excludingClientId))
-            .ToListAsync(cancellationToken);
-    }
-
     public async Task<IReadOnlyList<Client>> FindByExactNameAsync(string name, bool organisation, Guid? excludingClientId, CancellationToken cancellationToken = default)
     {
         var wanted = name.Trim();
@@ -89,6 +80,7 @@ internal sealed class ClientRepository : IClientRepository
         var query = _dbContext.Clients
             .Include(c => c.Person)
             .Include(c => c.EntityType)
+            .Include(c => c.Industry)
             .Where(c => c.MaconomyCustomerNumber == null && c.Status != ClientStatus.Inactive);
         if (!string.IsNullOrWhiteSpace(entityTypeCode))
         {

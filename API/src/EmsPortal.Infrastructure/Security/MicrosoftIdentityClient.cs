@@ -82,7 +82,14 @@ internal sealed class MicrosoftIdentityClient : IMicrosoftIdentityClient
             throw new MicrosoftSsoException("The Microsoft sign-in response does not belong to this sign-in attempt.");
         }
 
-        var emails = new[] { "email", "preferred_username", "upn" }
+        // Across directories the email claim is whatever that directory's admin typed, unless Microsoft marks
+        // its domain as owned (xms_edov). The sign-in name always sits on a domain the directory has proven.
+        var trustsEmailClaim = !_options.IsMultiTenant
+            || string.Equals(claims.FindFirst("xms_edov")?.Value, "true", StringComparison.OrdinalIgnoreCase);
+        var emailClaims = trustsEmailClaim
+            ? new[] { "email", "preferred_username", "upn" }
+            : new[] { "preferred_username", "upn" };
+        var emails = emailClaims
             .Select(type => claims.FindFirst(type)?.Value?.Trim())
             .Where(value => !string.IsNullOrEmpty(value) && value.Contains('@'))
             .Select(value => value!)
@@ -148,16 +155,15 @@ internal sealed class MicrosoftIdentityClient : IMicrosoftIdentityClient
         }
     }
 
-    /// <summary>Signature, issuer, audience and lifetime, against the tenant's published keys.</summary>
+    /// <summary>Signature, issuer, audience and lifetime, against Microsoft's published keys.</summary>
     private async Task<ClaimsIdentity> ValidateIdTokenAsync(string idToken, CancellationToken cancellationToken)
     {
         var manager = _metadata.Value;
         var metadata = await manager.GetConfigurationAsync(cancellationToken);
+        var issuerTemplate = metadata.Issuer;
         var parameters = new TokenValidationParameters
         {
-            // Metadata fetched for one tenant reports that tenant's own issuer, so this pins the directory even
-            // when TenantId was given as a domain name.
-            ValidIssuer = metadata.Issuer,
+            IssuerValidator = (issuer, token, _) => ValidateIssuer(issuer, token, issuerTemplate),
             ValidAudience = _options.ClientId,
             IssuerSigningKeys = metadata.SigningKeys,
             ValidateIssuer = true,
@@ -173,7 +179,7 @@ internal sealed class MicrosoftIdentityClient : IMicrosoftIdentityClient
             // Key rollover: signed with a key newer than the cached set.
             manager.RequestRefresh();
             metadata = await manager.GetConfigurationAsync(cancellationToken);
-            parameters.ValidIssuer = metadata.Issuer;
+            issuerTemplate = metadata.Issuer;
             parameters.IssuerSigningKeys = metadata.SigningKeys;
             result = await _tokenHandler.ValidateTokenAsync(idToken, parameters);
         }
@@ -185,5 +191,42 @@ internal sealed class MicrosoftIdentityClient : IMicrosoftIdentityClient
         }
 
         return result.ClaimsIdentity;
+    }
+
+    /// <summary>
+    /// One directory's metadata names its own issuer, which pins that directory. The any-organisation metadata
+    /// names a pattern instead, so the issuer must be the token's own directory, and an allowed one.
+    /// </summary>
+    private string ValidateIssuer(string issuer, SecurityToken token, string issuerTemplate)
+    {
+        const string placeholder = "{tenantid}";
+        var expected = issuerTemplate;
+        if (issuerTemplate.Contains(placeholder, StringComparison.Ordinal))
+        {
+            if (token is not JsonWebToken jwt
+                || !jwt.TryGetPayloadValue<string>("tid", out var tenantId)
+                || !Guid.TryParse(tenantId, out var directory))
+            {
+                throw new SecurityTokenInvalidIssuerException("The token names no directory.") { InvalidIssuer = issuer };
+            }
+
+            if (_options.AllowedTenantIds.Count > 0
+                && !_options.AllowedTenantIds.Any(id => Guid.TryParse(id, out var allowed) && allowed == directory))
+            {
+                throw new SecurityTokenInvalidIssuerException($"Directory {directory} is not in AllowedTenantIds.")
+                {
+                    InvalidIssuer = issuer,
+                };
+            }
+
+            expected = issuerTemplate.Replace(placeholder, tenantId, StringComparison.Ordinal);
+        }
+
+        if (!string.Equals(issuer, expected, StringComparison.Ordinal))
+        {
+            throw new SecurityTokenInvalidIssuerException($"Issuer '{issuer}' is not '{expected}'.") { InvalidIssuer = issuer };
+        }
+
+        return issuer;
     }
 }

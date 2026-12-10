@@ -44,7 +44,7 @@
     "AccessTokenMinutes": 60,
     "RefreshTokenDays": 30,
     "Microsoft": {
-      "TenantId": "",
+      "TenantId": "organizations",
       "ClientId": "",
       "ClientSecret": ""
     }

@@ -22,7 +22,7 @@
           {{ centerLabel }}
         </text>
       </svg>
-      <ul class="donut-chart__legend">
+      <ul v-if="legend" class="donut-chart__legend">
         <li v-for="(seg, i) in segments" :key="i" class="donut-chart__legend-item">
           <span class="donut-chart__swatch" :style="{ background: seg.color }" />
           <span class="donut-chart__label">{{ seg.label }}</span>
@@ -40,7 +40,9 @@ import { computed } from "vue";
 const props = defineProps({
   // [{ label, value, color }]
   segments: { type: Array, default: () => [] },
-  centerLabel: { type: String, default: null }
+  centerLabel: { type: String, default: null },
+  // Off when the caller draws its own legend beside the ring.
+  legend: { type: Boolean, default: true }
 });
 
 const total = computed(() => props.segments.reduce((s, x) => s + (Number(x.value) || 0), 0));

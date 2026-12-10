@@ -4,10 +4,10 @@ namespace EmsPortal.Api.Dashboard;
 public static class DashboardDefaultLayouts
 {
     /// <summary>Widgets every authenticated user sees when no role-specific layout applies.</summary>
-    public static readonly string[] Common = Array.Empty<string>();
+    public static readonly string[] Common = { "myRequests", "awaitingCustomers", "pendingApprovals", "myMentions" };
 
-    /// <summary>Tenant Admin = user widgets.</summary>
-    public static readonly string[] TenantAdmin = { "userSummary", "userRoleDistribution" };
+    /// <summary>Tenant Admin = Common + user widgets.</summary>
+    public static readonly string[] TenantAdmin = Common.Concat(new[] { "userSummary", "userRoleDistribution" }).ToArray();
 
     /// <summary>Super Admin = TenantAdmin + platform/cross-tenant widgets.</summary>
     public static readonly string[] SuperAdmin = TenantAdmin.Concat(new[]

@@ -1,5 +1,5 @@
 <template>
-  <q-dialog v-model="open">
+  <q-dialog v-model="open" persistent>
     <q-card class="act-card">
       <q-card-section class="row items-center no-wrap">
         <div>

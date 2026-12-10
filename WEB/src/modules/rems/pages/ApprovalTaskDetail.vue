@@ -122,7 +122,7 @@
                   </div>
                   <div v-if="!billingAddresses.length" class="col-12 col-sm-6">
                     <div class="rems-label">Billing Address</div>
-                    <div class="rems-value">—</div>
+                    <div class="rems-value">{{ SHOW_BILLING_INFORMATION ? "—" : "Same as mailing address" }}</div>
                   </div>
                 </div>
 
@@ -584,7 +584,7 @@ import AppOptionBadge from "components/common/AppOptionBadge.vue";
 import AppRecordAudit from "components/common/AppRecordAudit.vue";
 import AppStoredFileItem from "components/common/AppStoredFileItem.vue";
 import { maconomyDocumentTag } from "modules/rems/maconomySync";
-import { SHOW_BILL_RATES } from "modules/rems/remsFeatureFlags";
+import { SHOW_BILL_RATES, SHOW_BILLING_INFORMATION } from "modules/rems/remsFeatureFlags";
 import AppTextField from "components/common/AppTextField.vue";
 // Explicit import: boot/components.js registers only the Zw* inputs globally, so without this the tag
 // resolves to nothing and the Conversation card renders empty — no error, just a blank panel.

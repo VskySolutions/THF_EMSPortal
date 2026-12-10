@@ -54,7 +54,7 @@
       </template>
     </app-data-table>
 
-    <q-dialog v-model="viewOpen">
+    <q-dialog v-model="viewOpen" persistent>
       <q-card style="width: 860px; max-width: 94vw;">
         <q-card-section class="row items-center bg-primary text-white">
           <q-icon name="o_bug_report" size="22px" />

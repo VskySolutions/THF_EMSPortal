@@ -98,7 +98,7 @@
     />
 
     <!-- Template picker: choose a template (or start blank) before opening the form drawer. -->
-    <q-dialog v-model="templateOpen">
+    <q-dialog v-model="templateOpen" persistent>
       <q-card style="min-width: 420px; max-width: 92vw;">
         <q-card-section class="text-h6">Start from a template</q-card-section>
         <q-separator />

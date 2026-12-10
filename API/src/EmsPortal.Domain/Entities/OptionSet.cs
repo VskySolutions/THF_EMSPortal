@@ -58,6 +58,32 @@ public class OptionSet : AuditableEntity
     /// <summary>When false, the whole list is hidden from pickers without being deleted.</summary>
     public bool IsActive { get; set; } = true;
 
+    // ---- Fed from Maconomy: the values are read from a Maconomy container and kept in step nightly ----
+    // Only the container and field names are stored; the server and instance are the connection's.
+
+    /// <summary>True when Maconomy owns the values: labels and Maconomy numbers are read from it, not typed.</summary>
+    public bool IsMaconomyOption { get; set; }
+
+    /// <summary>The container filtered for the values, e.g. <c>locations</c>.</summary>
+    public string? MaconomyContainer { get; set; }
+
+    /// <summary>The field holding the value, kept on the item as its Maconomy number, e.g. <c>locationname</c>.</summary>
+    public string? MaconomyValueField { get; set; }
+
+    /// <summary>The field holding the text, which becomes the item's label, e.g. <c>description</c>.</summary>
+    public string? MaconomyTextField { get; set; }
+
+    /// <summary>Optional filter in Maconomy's own language, e.g. <c>blocked = false</c>.</summary>
+    public string? MaconomyRestriction { get; set; }
+
+    /// <summary>Whose Maconomy connection feeds the list. A standard list is shared, so it cannot be read off the row.</summary>
+    public Guid? MaconomySourceTenantId { get; set; }
+
+    public DateTime? MaconomyLastSyncedOnUtc { get; set; }
+
+    /// <summary>What the last sync did ("2 added, 1 renamed, 0 deactivated"), or why it changed nothing.</summary>
+    public string? MaconomyLastSyncResult { get; set; }
+
     /// <summary>The values belonging to this list.</summary>
     public ICollection<OptionSetItem> Items { get; set; } = new List<OptionSetItem>();
 }

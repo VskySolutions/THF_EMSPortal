@@ -88,6 +88,13 @@ internal sealed class OptionSetRepository : IOptionSetRepository
         return counts.ToDictionary(c => c.SetId, c => c.Count);
     }
 
+    public async Task<IReadOnlyList<OptionSet>> ListMaconomyFedSetsAsync(CancellationToken cancellationToken = default)
+        => await _dbContext.OptionSets
+            .AsNoTracking()
+            .Where(s => s.IsMaconomyOption)
+            .OrderBy(s => s.Name)
+            .ToListAsync(cancellationToken);
+
     public Task<bool> KeyExistsAsync(Guid? tenantId, string key, Guid? excludeId, CancellationToken cancellationToken = default)
         => _dbContext.OptionSets
             .AnyAsync(s => s.TenantId == tenantId && s.Key == key

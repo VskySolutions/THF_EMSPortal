@@ -106,7 +106,7 @@ public static class RemsStaticApprovalRoute
     public static RemsApprovalRoute Build(
         RemsRequest request, IReadOnlyList<Guid> pickedApproverIds, RemsApprovalPolicySnapshot policy)
     {
-        var cse = request.CSEId;
+        var cse = request.Client?.CSEId;
         var director = request.DepartmentDirectorId;
         var managingShareholders = policy.ManagingShareholders.Select(u => u.Id).ToList();
         var recipients = request.CommissionSplits.Where(s => !s.Deleted).Select(s => s.EmployeeId).Distinct().ToList();
@@ -170,7 +170,7 @@ public static class RemsStaticApprovalRoute
 
     /// <summary>The users an engagement's seats reserve: nobody in them may also receive commission or be picked as an extra approver.</summary>
     public static IReadOnlyList<Guid> ReservedUserIds(RemsRequest request, RemsApprovalPolicySnapshot policy)
-        => new[] { request.CSEId, request.DepartmentDirectorId }
+        => new[] { request.Client?.CSEId, request.DepartmentDirectorId }
             .Where(id => id.HasValue).Select(id => id!.Value)
             .Concat(policy.ManagingShareholders.Select(u => u.Id))
             .Distinct().ToList();

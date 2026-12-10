@@ -155,6 +155,14 @@ public sealed class OptionSetService : IOptionSetService
                 + "The values it has can be renamed, described, coloured and re-ordered.");
         }
 
+        // A value typed here would be hidden by the next sync: Maconomy does not have it.
+        if (set.IsMaconomyOption)
+        {
+            throw new OptionSetException(
+                OptionSetErrorCodes.MaconomyFed,
+                $"'{set.Name}' is fetched from Maconomy. Add the value there and it arrives with the next sync.");
+        }
+
         var parentIds = await ValidParentItemIdsAsync(set, input.ParentItemIds, cancellationToken);
 
         var value = input.Value.Trim();
@@ -238,6 +246,16 @@ public sealed class OptionSetService : IOptionSetService
             throw new OptionSetException(
                 OptionSetErrorCodes.SystemItem,
                 $"'{item.Label}' is a state the application still sets, so it cannot be hidden.");
+        }
+
+        // On a fed list the label and the number are Maconomy's; the next sync would put them back anyway.
+        if (set.IsMaconomyOption
+            && (!string.Equals(item.Label, input.Label.Trim(), StringComparison.Ordinal)
+                || !string.Equals(NullIfBlank(item.MaconomyNumber), NullIfBlank(input.MaconomyNumber), StringComparison.Ordinal)))
+        {
+            throw new OptionSetException(
+                OptionSetErrorCodes.MaconomyFed,
+                $"'{set.Name}' is fetched from Maconomy, so a value's label and Maconomy number are changed there.");
         }
 
         item.Value = value;

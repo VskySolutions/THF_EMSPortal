@@ -29,6 +29,13 @@ internal sealed class OptionSetConfiguration : IEntityTypeConfiguration<OptionSe
         builder.Property(s => s.IsClosed).IsRequired();
         builder.Property(s => s.IsActive).IsRequired();
 
+        builder.Property(s => s.IsMaconomyOption).IsRequired();
+        builder.Property(s => s.MaconomyContainer).HasMaxLength(100);
+        builder.Property(s => s.MaconomyValueField).HasMaxLength(100);
+        builder.Property(s => s.MaconomyTextField).HasMaxLength(100);
+        builder.Property(s => s.MaconomyRestriction).HasMaxLength(500);
+        builder.Property(s => s.MaconomyLastSyncResult).HasMaxLength(1000);
+
         // One list per (scope, key); null tenant = the platform-standard list.
         builder.HasIndex(s => new { s.TenantId, s.Key })
             .IsUnique()

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using EmsPortal.Api.Filters;
 using EmsPortal.Api.Models.Rems;
+using EmsPortal.Api.Rems;
 using EmsPortal.Api.Security;
 using EmsPortal.Api.Validators.Rems;
 using EmsPortal.Application.Abstractions.Email;
@@ -182,10 +183,16 @@ public sealed class RemsFormController : ControllerBase
             return FormConflict(CodeEntityTypeOffRecord, offRecord);
         }
 
-        // CSE assign / reassign detection drives the in-app notification (AC-REMS-007.8/9).
-        var notifyCse = rems.CSEId != request.CseUserId; // first assignment (null -> x) or reassignment (x -> y)
+        // The CSE is the client's: Maconomy's where it names one, else only the request it was chosen on changes it.
+        var cseHolders = await RemsClientCse.HoldersAsync(_users, rems.TenantId, cancellationToken);
+        var cseChanged = RemsClientCse.Apply(client, rems.Id, request.CseUserId, cseHolders);
+        // The CSE hears of a request when its form is first built, or when they become the client's CSE.
+        var notifyCse = rems.InviteCode is null || cseChanged;
 
-        rems.CSEId = request.CseUserId;
+        if (cseChanged)
+        {
+            _clients.Update(client);
+        }
         if (industryChanged)
         {
             // The type is the client's. Setting or changing it before send mints / regenerates the invite
@@ -197,9 +204,9 @@ public sealed class RemsFormController : ControllerBase
         _requests.Update(rems);
 
         await _activity.WriteAsync(new CreateActivityEventDto(EntityType.Rems, remsId, ActivityEventTypes.RemsFormBuilt), cancellationToken);
-        if (notifyCse)
+        if (notifyCse && client.CSEId is { } cse)
         {
-            await _notifications.DispatchAsync(CseAssignedNotification(request.CseUserId, rems), cancellationToken);
+            await _notifications.DispatchAsync(CseAssignedNotification(cse, rems), cancellationToken);
         }
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
@@ -298,7 +305,7 @@ public sealed class RemsFormController : ControllerBase
             return FormConflict(CodeFormAlreadySent, "The form has already been sent.");
         }
         // Must be saved with a CSE + industry group (AC-REMS-007.10).
-        if (rems.CSEId is null || client.EntityTypeId is null || RemsDerived.FormStatusOf(rems) != RemsFormStatus.Saved)
+        if (rems.Client?.CSEId is null || client.EntityTypeId is null || RemsDerived.FormStatusOf(rems) != RemsFormStatus.Saved)
         {
             return FormConflict(CodeFormNotSendable,
                 "The form must be saved with a CSE and an entity type before it can be sent.");
@@ -387,7 +394,7 @@ public sealed class RemsFormController : ControllerBase
         await _activity.WriteAsync(new CreateActivityEventDto(EntityType.Rems, remsId, ActivityEventTypes.RemsFormSent), cancellationToken);
         // Sender, CSE, and whoever raised the request — the requester is tracking their client's onboarding
         // and this is the step that puts the ball in the customer's court.
-        foreach (var recipient in new[] { me, rems.CSEId, rems.CreatedById }
+        foreach (var recipient in new[] { me, rems.Client?.CSEId, rems.CreatedById }
             .Where(id => id.HasValue).Select(id => id!.Value).Distinct())
         {
             await _notifications.DispatchAsync(FormSentNotification(recipient, rems), cancellationToken);
@@ -760,9 +767,9 @@ public sealed class RemsFormController : ControllerBase
     {
         var client = rems.Client!;
         var names = await _users.GetFullNamesAsync(
-            rems.CSEId is { } cse ? new[] { cse } : Array.Empty<Guid>(), cancellationToken);
+            rems.Client?.CSEId is { } cse ? new[] { cse } : Array.Empty<Guid>(), cancellationToken);
 
-        var cseRef = rems.CSEId is { } cseId
+        var cseRef = rems.Client?.CSEId is { } cseId
             ? new RemsUserRef(cseId, names.TryGetValue(cseId, out var name) ? name : string.Empty)
             : null;
 

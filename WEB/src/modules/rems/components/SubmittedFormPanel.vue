@@ -151,7 +151,7 @@ import {
 } from "modules/rems/remsContactRoles";
 import { additionalIndividualHasData, individualSummary } from "modules/rems/useRemsIntakeForm";
 import AppNameWithSuffix from "components/common/AppNameWithSuffix.vue";
-import { SHOW_MIDDLE_NAME } from "modules/rems/remsFeatureFlags";
+import { SHOW_MIDDLE_NAME, SHOW_BILLING_INFORMATION } from "modules/rems/remsFeatureFlags";
 
 const props = defineProps({
   remsId: { type: String, default: null },
@@ -251,10 +251,13 @@ const groups = computed(() => {
     label: "Mailing Address",
     value: p.mailingSameAsPhysical ? "Same as physical address" : addressText(p.mailingAddress)
   });
+  const billing = billingAddressList(p);
+  // While billing is not asked, a client with no billing block is invoiced at the mailing address.
+  const billingShown = SHOW_BILLING_INFORMATION || billing.length > 0;
+  if (!billingShown) addressRows.push({ label: "Billing Address", value: "Same as mailing address" });
   result.push({ title: "Physical & Mailing Addresses", icon: "o_place", kind: "fields", rows: addressRows });
 
   // Billing — its own group, because it is its own answer: who each invoice is for, and where it goes.
-  const billing = billingAddressList(p);
   // Numbered only where they gave more than one — a "1" over a lone block answers a question nobody
   // asked — and in the order they gave them.
   const billingBlocks = (billing.length ? billing : [null]).map((b, i) => ({
@@ -266,7 +269,9 @@ const groups = computed(() => {
       { label: "Address", value: b ? addressText(b) : "—", wide: true }
     ]
   }));
-  result.push({ title: "Billing Information", icon: "o_receipt_long", kind: "billing", rows: billingBlocks });
+  if (billingShown) {
+    result.push({ title: "Billing Information", icon: "o_receipt_long", kind: "billing", rows: billingBlocks });
+  }
 
   // Spouse & more individuals — everyone else on this return, with how each one files and who pays for
   // them. Absent on a submission that named nobody, and on every submission sent before the card existed.

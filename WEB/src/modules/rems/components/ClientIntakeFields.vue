@@ -137,12 +137,19 @@
             :errors="addressErrors(errors, 'mailingAddress')"
           />
         </template>
+
+        <!-- Billing is not asked for now (remsFeatureFlags), so the form says where invoices will go. -->
+        <q-banner v-if="!SHOW_BILLING_INFORMATION" dense class="cif-billing-note q-mt-md rounded-borders">
+          <template #avatar><q-icon name="o_receipt_long" color="primary" /></template>
+          <span class="text-weight-medium">Billing address:</span>
+          the mailing address will be used as the billing address.
+        </q-banner>
       </q-card-section>
     </q-card>
 
     <!-- 3 · Billing Information --------------------------------------------------------------------- Who
          the invoice is for and where it goes, in one block and in that order. -->
-    <q-card flat bordered class="cif-card q-mb-sm">
+    <q-card v-if="SHOW_BILLING_INFORMATION" flat bordered class="cif-card q-mb-sm">
       <q-card-section class="cif-card__head">
         Billing Information
         <div class="text-caption text-grey-7 text-weight-regular">
@@ -363,7 +370,7 @@ import {
 import { nameRules } from "utils/personName";
 import AppTextField from "components/common/AppTextField.vue";
 import AppNameSuffixField from "components/common/AppNameSuffixField.vue";
-import { SHOW_MIDDLE_NAME } from "modules/rems/remsFeatureFlags";
+import { SHOW_MIDDLE_NAME, SHOW_BILLING_INFORMATION } from "modules/rems/remsFeatureFlags";
 import AppSelect from "components/common/AppSelect.vue";
 import AppPhoneInput from "components/common/AppPhoneInput.vue";
 import AppDateField from "components/common/AppDateField.vue";
@@ -587,6 +594,10 @@ function onToggleRelated (val) {
 .cif-same-as :deep(.q-checkbox__label) {
   font-size: 13px;
   color: #423939;
+}
+.cif-billing-note {
+  background: #eef3fb;
+  color: #2c3540;
 }
 .cif-entity {
   border-radius: 10px;

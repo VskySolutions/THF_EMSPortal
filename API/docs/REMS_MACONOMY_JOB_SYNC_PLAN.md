@@ -106,7 +106,7 @@ place that says what is sent.
 | `templatejobnumber` | the request's Service Line → its Maconomy number (Option Sets → REMS Service Line; section 13); else the configured default template | required; refused when neither resolves |
 | `customernumber` | `Client.MaconomyCustomerNumber` | required; refused when blank |
 | `projectmanagernumber` | the Job tab's project manager number | required; 82 by default |
-| `jobname` | "{client name}-{Job Type label}-{Job Description}", the description left off when blank (user, 13 Nov 2026; was "{client name}.{Service Line label}") — a person as "LastName FirstName", an organisation as its name | refused when the request names no Job Type |
+| `jobname` | "{client name}-{Job Type value}-{Job Description}", the job type by its value, THF's abbreviation, since 30 Nov 2026 (its label before), the description left off when blank (user, 13 Nov 2026; was "{client name}.{Service Line label}") — a person as "LastName FirstName", an organisation as its name | refused when the request names no Job Type |
 | `jobnumber` | — | sent empty; read back from the reply |
 | `locationname` | the request's Department → its Maconomy number (Option Sets → REMS Department; section 12) | optional; left out when the department carries none, so the template job's location stands |
 | `text3` | `RemsRequest.PurchaseOrderNumber` (section 12) | optional; left out when blank |

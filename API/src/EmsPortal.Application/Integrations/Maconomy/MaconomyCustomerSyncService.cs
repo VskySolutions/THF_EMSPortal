@@ -256,15 +256,19 @@ public sealed class MaconomyCustomerSyncService : IMaconomyCustomerSyncService
             {
                 throw new PortalRefusal("The client has no email address, and the duplicate check needs one.");
             }
-            if (MaconomyCustomerDataMapping.CustomerNameOf(client).Length == 0)
+            var name = MaconomyCustomerDataMapping.CustomerNameOf(client);
+            if (name.Length == 0)
             {
                 throw new PortalRefusal("The client has no name to post.");
             }
-            var matches = await _writer.FindByEmailAsync(connection, email, cancellationToken);
+            // Clients may share an email, so a customer holding it is this client only under the same name.
+            var matches = (await _writer.FindByEmailAsync(connection, email, cancellationToken))
+                .Where(m => SameName(m.Name, name))
+                .ToList();
             if (matches.Count > 1)
             {
                 throw new PortalRefusal(
-                    $"Maconomy already has {matches.Count} customers with the email {email} "
+                    $"Maconomy already has {matches.Count} customers named \"{name}\" with the email {email} "
                     + $"({string.Join(", ", matches.Select(m => m.Number))}). Pick the right one in Maconomy, or link the client to it in the portal.");
             }
             if (matches.Count == 1)
@@ -278,13 +282,13 @@ public sealed class MaconomyCustomerSyncService : IMaconomyCustomerSyncService
             if (MaconomyCustomerDataMapping.UnlistedCountryOf(client, countries) is { } unlisted)
             {
                 throw new PortalRefusal(
-                    $"The client's physical address names \"{unlisted}\", which Maconomy's Country list does not have. "
+                    $"The client's mailing address names \"{unlisted}\", which Maconomy's Country list does not have. "
                     + $"Ask your Maconomy administrator to add \"{unlisted}\" to the Country list, or correct the address, then sync again.");
             }
             // The mapping says what is sent; the card writer sends it; the container is the instance's own.
             var mapped = MaconomyCustomerDataMapping.Map(
                 client, email, await _numbers.GetAsync(client.TenantId, cancellationToken), countries,
-                await CseMaconomyNumberAsync(remsId, cancellationToken)) with { Container = _options.CustomerCard.Container };
+                await CseMaconomyNumberAsync(client, cancellationToken)) with { Container = _options.CustomerCard.Container };
             // The contact company comes first: Maconomy hands out no number for one and refuses a customer
             // whose company it does not hold. Its number is kept at once, so a retry does not make another.
             if (string.IsNullOrWhiteSpace(client.MaconomyContactCompanyNumber))
@@ -320,6 +324,12 @@ public sealed class MaconomyCustomerSyncService : IMaconomyCustomerSyncService
             await FailAsync(client, remsId, $"The portal hit an error: {ex.Message}", actorId, cancellationToken);
         }
     }
+
+    private static bool SameName(string? a, string? b)
+        => string.Equals(Squeeze(a), Squeeze(b), StringComparison.OrdinalIgnoreCase);
+
+    private static string Squeeze(string? text)
+        => string.Join(' ', (text ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     private static bool IsDone(Client client)
         => client.MaconomySyncStatus is RemsMaconomyCustomerSyncStatus.Synced or RemsMaconomyCustomerSyncStatus.Linked
@@ -360,15 +370,9 @@ public sealed class MaconomyCustomerSyncService : IMaconomyCustomerSyncService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
-    // The request's CSE, as the Maconomy Number on their user record; null when there is no CSE or no number.
-    private async Task<string?> CseMaconomyNumberAsync(Guid? remsId, CancellationToken cancellationToken)
-    {
-        if (remsId is not { } id || (await _requests.GetByIdAsync(id, cancellationToken))?.CSEId is not { } cseId)
-        {
-            return null;
-        }
-        return (await _users.GetByIdAsync(cseId, cancellationToken))?.MaconomyNumber;
-    }
+    // The client's CSE, as the Maconomy Number on their user record; null when there is no CSE or no number.
+    private async Task<string?> CseMaconomyNumberAsync(Client client, CancellationToken cancellationToken)
+        => client.CSEId is { } cseId ? (await _users.GetByIdAsync(cseId, cancellationToken))?.MaconomyNumber : null;
 
     private async Task SucceedAsync(
         Client client, Guid? remsId, string customerNumber, RemsMaconomyCustomerSyncStatus status,
