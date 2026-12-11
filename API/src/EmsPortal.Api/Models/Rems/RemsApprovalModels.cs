@@ -100,7 +100,9 @@ public sealed record RemsApprovalTaskRow(
     /// <summary>The request's own status: out for approval, declined (changes requested) or approved.</summary>
     string? RequestStatus = null,
     /// <summary>The request was declined and its rework is this caller's: the row opens the form.</summary>
-    bool CanEdit = false);
+    bool CanEdit = false,
+    /// <summary>The engagement's department (REMS.Department code); null until the setup names one.</summary>
+    string? Department = null);
 
 /// <summary>A checklist line on an approval task.</summary>
 public sealed record RemsChecklistItemView(Guid Id, int DisplayOrder, string Label, bool IsCompleted, DateTime? CompletedOnUtc);
@@ -158,7 +160,9 @@ public sealed record RemsApprovalRequestView(
     RemsUserRef? Cse,
     string? RequestedBy,
     DateTime CreatedOnUtc,
-    IReadOnlyList<RemsFileRef> Files);
+    IReadOnlyList<RemsFileRef> Files,
+    /// <summary>An existing Maconomy customer who was not asked for an intake: the packet has no client form.</summary>
+    bool IntakeNotNeeded = false);
 
 /// <summary>The engagement under review, mirroring the workspace's Setup / Marketing / Commission tabs.</summary>
 public sealed record RemsApprovalEngagementView(

@@ -286,6 +286,12 @@ public sealed class RemsFormController : ControllerBase
         {
             return FormConflict(CodeIntakeOnFile, "This client's intake is on file; submit the request for review instead.");
         }
+        // Only a brand-new client is asked to fill the form.
+        if (RemsDerived.IsIntakeNotNeeded(rems))
+        {
+            return FormConflict(CodeIntakeOnFile,
+                "This client is an existing Maconomy customer, so no intake form is sent. Submit the request for review instead.");
+        }
         if (await _requests.FindOutstandingIntakeAsync(client.Id, rems.Id, cancellationToken) is { } outstanding)
         {
             return FormConflict(CodeIntakeOutstanding,

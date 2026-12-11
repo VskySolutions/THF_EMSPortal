@@ -55,7 +55,9 @@ public sealed record RemsClientFormRow(
     /// <summary>A Tenant Admin or Super Admin may put a request somebody else holds back in the queue.</summary>
     bool CanRelease = false,
     /// <summary>The caller raised this request (or had it raised for them), so its review is somebody else's.</summary>
-    bool IsOwnRequest = false);
+    bool IsOwnRequest = false,
+    /// <summary>The engagement's department (REMS.Department code); null until the setup names one.</summary>
+    string? Department = null);
 
 /// <summary>
 /// The intake form as the request page shows it: the client's answers, rebuilt from their rows. A completed

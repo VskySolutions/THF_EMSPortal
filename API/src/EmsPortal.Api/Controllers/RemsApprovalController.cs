@@ -456,6 +456,8 @@ public sealed class RemsApprovalController : ControllerBase
         // The Client column's dropdown — any of the chosen clients.
         [FromQuery] Guid[]? clientPersonIds = null,
         [FromQuery] string? remsNumber = null,
+        // A REMS.Department code: the Department column's values.
+        [FromQuery] string? department = null,
         // The Approver column's dropdown on the tenant-wide inbox.
         [FromQuery] Guid? approverUserId = null,
         [FromQuery] DateTime? sentFrom = null,
@@ -487,7 +489,7 @@ public sealed class RemsApprovalController : ControllerBase
                 me, search, roleFilter, statusFilter, new SortRequest(sortBy, descending), page, limit,
                 roundStatus, cseUserId, clientPersonIds, sentFrom, sentTo, decidedFrom, decidedTo,
                 createdFrom, createdTo, updatedFrom, updatedTo,
-                TenantId: tenantScope, ApproverUserId: approverUserId, RemsNumber: remsNumber),
+                TenantId: tenantScope, ApproverUserId: approverUserId, RemsNumber: remsNumber, Department: department),
             cancellationToken);
 
         // The audit actors, each request's CSE and each row's approvers, resolved in one read: a name
@@ -554,7 +556,8 @@ public sealed class RemsApprovalController : ControllerBase
                 Approvers: approvers,
                 IsYours: isYours,
                 RequestStatus: request.Status!.Value,
-                CanEdit: canEdit));
+                CanEdit: canEdit,
+                Department: request.Department?.Value));
         }
         return Ok(ApiResponseFactory.Paginated(rows, "REMS approval tasks retrieved.", page, limit, total));
     }
@@ -685,6 +688,7 @@ public sealed class RemsApprovalController : ControllerBase
         // The Client column's dropdown — any of the chosen clients.
         [FromQuery] Guid[]? clientPersonIds = null,
         [FromQuery] string? remsNumber = null,
+        [FromQuery] string? department = null,
         [FromQuery] Guid? approverUserId = null,
         [FromQuery] DateTime? sentFrom = null,
         [FromQuery] DateTime? sentTo = null,
@@ -709,7 +713,7 @@ public sealed class RemsApprovalController : ControllerBase
                 me, search, roleFilter, statusFilter, SortRequest.Default, Page: 1, Limit: 1,
                 roundStatus, cseUserId, clientPersonIds, sentFrom, sentTo, decidedFrom, decidedTo,
                 createdFrom, createdTo, updatedFrom, updatedTo,
-                TenantId: InboxTenantScope(), ApproverUserId: approverUserId, RemsNumber: remsNumber),
+                TenantId: InboxTenantScope(), ApproverUserId: approverUserId, RemsNumber: remsNumber, Department: department),
             cancellationToken);
         return Ok(ApiResponseFactory.Success(counts, "Approval inbox quick-filter counts retrieved."));
     }
@@ -1482,7 +1486,8 @@ public sealed class RemsApprovalController : ControllerBase
                 .Select(f => new RemsFileRef(
                     f.Id, f.MediaId, f.Media?.OriginalFileName, f.Media?.MimeType, f.Media?.FileSize, f.Media?.PublicUrl,
                     RemsMaconomyDocumentViews.Of(f, request)))
-                .ToList());
+                .ToList(),
+            IntakeNotNeeded: RemsDerived.IsIntakeNotNeeded(request));
 
         var engagementView = await BuildApprovalEngagementViewAsync(task, request, client, names, cancellationToken);
 

@@ -259,7 +259,7 @@ const fmt = useDateFormat();
 const auditColumns = useAuditColumns();
 const {
   approvalStatusOption, approvalStatusFilterOptions, roundStatusOption, roundStatusFilterOptions, approverRoleLabel,
-  seesAllRequests
+  seesAllRequests, departmentLabel, departmentOptions
 } = useRemsMeta();
 
 // Whose list this is: an admin role (Admin, Tenant Admin, Super Admin) reads every routed request in the
@@ -324,6 +324,7 @@ const columns = computed(() => [
   // On by default: an approver deciding on a round needs to know who to ask about it, and the CSE is that
   // person.
   { name: "cse", label: "CSE", field: (r) => r.cse?.name || "—", userId: (r) => r.cse?.id, align: "left", sortable: true, default: true, filterOptions: cseFilterOptions.value },
+  { name: "department", label: "Department", field: (r) => (r.department ? departmentLabel(r.department) : "—"), align: "left", sortable: true, default: true, filterOptions: departmentOptions.value },
   // Whether the approved client has reached Maconomy; Sync now sits in the Actions column beside it.
   { name: "maconomySync", label: "Maconomy Client", field: (r) => syncedNumber(r) || maconomySyncLabel(r.maconomySync?.status), align: "left", sortable: false, default: true, filterable: false },
   // The engagement as a Maconomy job, once approved; Sync job now sits in the Actions column beside it.
@@ -379,6 +380,7 @@ const listFilters = () => {
     status: filters.status || undefined,
     roundStatus: filters.roundStatus || undefined,
     cseUserId: filters.cse || undefined,
+    department: filters.department || undefined,
     approverUserId: filters.approvers || undefined,
     clientPersonIds: filters.client?.length ? filters.client : undefined,
     sentFrom: sent.from,

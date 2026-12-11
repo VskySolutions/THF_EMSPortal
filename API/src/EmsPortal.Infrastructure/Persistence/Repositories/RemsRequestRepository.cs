@@ -453,6 +453,11 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
         {
             rems = rems.Where(r => r.Client!.CSEId == cseId);
         }
+        if (!string.IsNullOrWhiteSpace(query.Department))
+        {
+            var department = query.Department.Trim();
+            rems = rems.Where(r => r.Department != null && r.Department.Value == department);
+        }
         if (!string.IsNullOrWhiteSpace(query.RemsNumber))
         {
             var number = query.RemsNumber.Trim();
@@ -532,6 +537,7 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
             .Add("submittedOnUtc", r => r.FormSubmittedOnUtc, r => r.RemsNumber)
             .Add("assignedAdmin", r => actors.Where(a => a.Id == r.AdminAssignedToId).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
             .Add("cse", r => actors.Where(a => a.Id == r.Client!.CSEId).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
+            .Add("department", r => r.Department != null ? r.Department.Label : null, r => r.RemsNumber)
             .Add("createdBy", r => actors.Where(a => a.Id == r.CreatedById).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
             .Add("updatedBy", r => actors.Where(a => a.Id == r.UpdatedById).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
             .Add("createdOnUtc", r => r.CreatedOnUtc)
@@ -574,7 +580,9 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
                 r.UpdatedOnUtc,
                 r.Client!.MaconomyCustomerNumber,
                 r.CopiedFrom != null ? r.CopiedFrom.RemsNumber : null,
-                r.IntakeOnFileFromRemsId != null,
+                // No form was emailed: a reused intake, or an existing Maconomy customer who is not asked for one.
+                r.IntakeOnFileFromRemsId != null
+                    || (r.Client!.MaconomyCustomerNumber != null && r.Client.IntakeSubmittedOnUtc == null && r.InviteSentOnUtc == null),
                 r.OnBehalfOfUserId,
                 // Who the open send-back went to: the latest history row names them.
                 r.Status!.Value == returned
@@ -582,7 +590,8 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
                         .OrderByDescending(h => h.ChangedOnUtc)
                         .Select(h => h.ReturnedToUserId)
                         .FirstOrDefault()
-                    : null))
+                    : null,
+                r.Department != null ? r.Department.Value : null))
             .ToListAsync(cancellationToken);
         var items = (order is null ? read : order.Join(read, id => id, i => i.RemsId, (_, i) => i))
             .Select(i => i.MaconomyCustomerNumber is null ? i : i with { ClientName = _maconomy.Name(i.MaconomyCustomerNumber, i.ClientName) })
@@ -829,7 +838,8 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
                 r.UpdatedById,
                 r.UpdatedOnUtc,
                 r.Client!.MaconomyCustomerNumber,
-                r.IntakeOnFileFromRemsId != null))
+                r.IntakeOnFileFromRemsId != null
+                    || (r.Client!.MaconomyCustomerNumber != null && r.Client.IntakeSubmittedOnUtc == null && r.InviteSentOnUtc == null)))
             .ToListAsync(cancellationToken);
         var items = (order is null ? read : order.Join(read, id => id, i => i.RemsId, (_, i) => i))
             .Select(i => i.MaconomyCustomerNumber is null

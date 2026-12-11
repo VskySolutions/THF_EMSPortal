@@ -57,7 +57,9 @@ public sealed record RemsClientFormQuery(
     /// <summary>Part of the request's number ("COP-12"). The Request ID box at the top of the filters.</summary>
     string? RemsNumber = null,
     /// <summary>An admin role reads the whole queue; anybody else what is unclaimed and what they are on.</summary>
-    bool CallerSeesAll = false);
+    bool CallerSeesAll = false,
+    /// <summary>A REMS.Department code: the Department column's dropdown.</summary>
+    string? Department = null);
 
 /// <summary>
 /// How many requests each quick-filter button on COP Review would list: the All / Assigned-to-me pair,
@@ -127,5 +129,7 @@ public sealed record RemsClientFormItem(
     /// <summary>The principal the request was raised for, where a delegate raised it.</summary>
     Guid? OnBehalfOfUserId = null,
     /// <summary>On a returned request, who the reviewer handed the rework to.</summary>
-    Guid? ReturnedToUserId = null);
+    Guid? ReturnedToUserId = null,
+    /// <summary>The engagement's department (REMS.Department code); null until the setup names one.</summary>
+    string? Department = null);
 

@@ -179,6 +179,12 @@
         </ul>
       </q-banner>
 
+      <!-- Only a brand-new client fills the intake form; an existing Maconomy customer is not asked. -->
+      <q-banner v-if="intakeNotNeeded" dense class="rf-alert rf-alert--lock q-mb-md">
+        <template #avatar><q-icon name="o_info" color="blue-9" /></template>
+        Existing Maconomy customer: no intake form is sent for this request.
+      </q-banner>
+
       <!-- Why the form is read-only: on the form alone, which is where it could be otherwise. -->
       <q-banner v-if="isEditing && lockedReason" dense class="rf-alert rf-alert--lock q-mb-md">
         <template #avatar><q-icon name="o_lock" color="blue-9" /></template>
@@ -778,6 +784,8 @@ const canSubmitForReview = computed(() => !!request.value?.canSubmitForReview);
 // The client's intake on file, whichever request it came in on; and whether THIS request reused it.
 const intakeOnFile = computed(() => request.value?.intakeOnFile || null);
 const intakeReused = computed(() => !!request.value?.intakeReused);
+// An existing Maconomy customer with no intake on file: nothing is sent and there is nothing to show.
+const intakeNotNeeded = computed(() => !isNew.value && !!request.value?.intakeNotNeeded);
 const canCopy = computed(() => !isNew.value && !!request.value?.actions?.canCopy);
 const canRemind = computed(() =>
   status.value === REMS_STATUS.AWAITING_CUSTOMER && has(Permissions.RemsFormsSend));
@@ -931,7 +939,7 @@ const formOut = computed(() => !isNew.value && !!request.value?.formSent && !has
 // client's on file, carried over); the client's on-file answers on a returning client's draft, read-only;
 // or, while the form is out with them, whatever they have saved so far.
 const showSubmittedPane = computed(() =>
-  !isNew.value && (hasSubmission.value || formOut.value ||
+  !isNew.value && !intakeNotNeeded.value && (hasSubmission.value || formOut.value ||
     (!!intakeOnFile.value && status.value === REMS_STATUS.DRAFT)));
 
 // The form is out and THIS caller may complete it for the client — the server's answer: the initiator, the
@@ -1914,9 +1922,12 @@ const submitForReview = async () => {
   const onFile = intakeOnFile.value;
   const since = onFile?.submittedOnUtc ? ` since ${dateFmt.formatDateTime(onFile.submittedOnUtc)}` : "";
   const via = onFile?.remsNumber ? ` (${onFile.remsNumber})` : "";
+  const why = intakeNotNeeded.value
+    ? `${client} is an existing Maconomy customer, so no intake form is needed`
+    : `${client}'s intake is on file${since}${via}`;
   const ok = await confirm({
     title: "Submit for review",
-    message: `${client}'s intake is on file${since}${via}. ${number} moves to COP Review for somebody else to ` +
+    message: `${why}. ${number} moves to COP Review for somebody else to ` +
       "pick up; no form is sent to the client. Continue?",
     confirmLabel: "Submit for review"
   });

@@ -304,7 +304,9 @@ public sealed record RemsRequestDetail(
     /// <summary>Why it is not, worded for the stage; null when it is, or once the request is frozen.</summary>
     string? WorkDeniedReason = null,
     /// <summary>This caller may correct the client's submitted intake.</summary>
-    bool CanCorrectIntake = false);
+    bool CanCorrectIntake = false,
+    /// <summary>An existing Maconomy customer with no intake on file: no form is sent and there is none to show.</summary>
+    bool IntakeNotNeeded = false);
 
 /// <summary>A client's intake on file: when it was completed, on which request, and by whom if not the client.</summary>
 public sealed record RemsIntakeOnFileView(

@@ -179,6 +179,11 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
         {
             tasks = tasks.Where(x => x.Request!.Client!.CSEId == cseId);
         }
+        if (!string.IsNullOrWhiteSpace(query.Department))
+        {
+            var department = query.Department.Trim();
+            tasks = tasks.Where(x => x.Request!.Department != null && x.Request!.Department.Value == department);
+        }
         if (!string.IsNullOrWhiteSpace(query.RemsNumber))
         {
             var number = query.RemsNumber.Trim();
@@ -309,12 +314,14 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
         var withGraph = tasks
             .Include(t => t.Request).ThenInclude(r => r!.Status)
             .Include(t => t.Request).ThenInclude(r => r!.Type)
+            .Include(t => t.Request).ThenInclude(r => r!.Department)
             .Include(t => t.Request).ThenInclude(r => r!.Client).ThenInclude(c => c!.Person)
             .Include(t => t.Request).ThenInclude(r => r!.ApprovalTasks.Where(o => !o.Deleted));
         var sorts = SortMap.For(withGraph, "updatedOnUtc")
             .Add("remsNumber", t => t.Request!.RemsNumber)
             .Add("client", t => t.Request!.Client!.Person != null ? t.Request!.Client!.Person.ClientDisplayName : t.Request!.Client!.LegalName, t => t.UpdatedOnUtc)
             .Add("cse", t => actors.Where(a => a.Id == t.Request!.Client!.CSEId).Select(a => a.Name).FirstOrDefault(), t => t.UpdatedOnUtc)
+            .Add("department", t => t.Request!.Department != null ? t.Request!.Department.Label : null, t => t.UpdatedOnUtc)
             .Add(
                 "roundStatus",
                 t => all.Any(o => o.REMSId == t.REMSId && o.RoundNumber == t.RoundNumber && o.Status == RemsApprovalTaskStatus.Rejected) ? 2

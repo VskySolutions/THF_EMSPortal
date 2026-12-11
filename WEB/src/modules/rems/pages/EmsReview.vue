@@ -256,7 +256,9 @@ const { confirm } = useConfirm();
 const fmt = useDateFormat();
 const auditColumns = useAuditColumns();
 const { has } = usePermissions();
-const { requestStatusOption, submissionStateOption, statusFilterOptions, workActionFor } = useRemsMeta();
+const {
+  requestStatusOption, submissionStateOption, statusFilterOptions, workActionFor, departmentLabel, departmentOptions
+} = useRemsMeta();
 
 // The "COP State" column is a boolean on the row.
 const submittedOption = (submitted) => submissionStateOption(submitted ? "Submitted" : "AwaitingCustomer");
@@ -308,6 +310,8 @@ const columns = computed(() => [
   { name: "submittedOnUtc", label: "Received On", field: "submittedOnUtc", align: "left", sortable: true, default: true, filterType: "dateRange" },
   { name: "assignedAdmin", label: "Picked Up By", field: (r) => r.assignedAdmin?.name || "", align: "left", sortable: true, default: true, filterOptions: adminFilterOptions.value },
   { name: "cse", label: "CSE", field: (r) => r.cse?.name || "—", userId: (r) => r.cse?.id, align: "left", sortable: true, default: true, filterOptions: cseFilterOptions.value },
+  // Blank until the engagement setup names one.
+  { name: "department", label: "Department", field: (r) => (r.department ? departmentLabel(r.department) : "—"), align: "left", sortable: true, default: true, filterOptions: departmentOptions.value },
   ...auditColumns({ dateRanges: true }),
   { name: "actions", label: "Actions", field: "actions", align: "left" }
 ]);
@@ -335,6 +339,7 @@ const listFilters = () => {
     requestStatus: filters.requestStatus || undefined,
     assignedAdminUserId: filters.assignedAdmin || undefined,
     cseUserId: filters.cse || undefined,
+    department: filters.department || undefined,
     clientPersonIds: filters.clientName?.length ? filters.clientName : undefined,
     submittedFrom: received.from,
     submittedTo: received.to,

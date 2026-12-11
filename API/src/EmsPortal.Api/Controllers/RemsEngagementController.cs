@@ -128,6 +128,8 @@ public sealed class RemsEngagementController : ControllerBase
         // The Client column's dropdown — any of the chosen clients.
         [FromQuery] Guid[]? clientPersonIds = null,
         [FromQuery] string? remsNumber = null,
+        // A REMS.Department code: the Department column's values.
+        [FromQuery] string? department = null,
         [FromQuery] DateTime? submittedFrom = null,
         [FromQuery] DateTime? submittedTo = null,
         [FromQuery] DateTime? createdFrom = null,
@@ -153,7 +155,7 @@ public sealed class RemsEngagementController : ControllerBase
             new RemsClientFormQuery(
                 search, submitted, requestStatus, me, slice, new SortRequest(sortBy, descending), page, limit,
                 assignedAdminUserId, cseUserId, clientPersonIds, submittedFrom, submittedTo,
-                createdFrom, createdTo, updatedFrom, updatedTo, RemsNumber: remsNumber, CallerSeesAll: seesAll),
+                createdFrom, createdTo, updatedFrom, updatedTo, RemsNumber: remsNumber, CallerSeesAll: seesAll, Department: department),
             cancellationToken);
         var names = await _users.GetFullNamesAsync(
             items.SelectMany(i => new[] { i.AdminAssignedToId, i.CSEId, i.CreatedById, i.UpdatedById })
@@ -194,7 +196,8 @@ public sealed class RemsEngagementController : ControllerBase
                 MaconomyCustomerNumber: i.MaconomyCustomerNumber,
                 CanManage: canManage,
                 CanRelease: elevated && i.AdminAssignedToId is { } other && other != me,
-                IsOwnRequest: isInitiator);
+                IsOwnRequest: isInitiator,
+                Department: i.Department);
         });
 
         return Ok(ApiResponseFactory.Paginated(rows, "REMS client forms retrieved.", page, limit, total));
@@ -232,6 +235,8 @@ public sealed class RemsEngagementController : ControllerBase
         // The Client column's dropdown — any of the chosen clients.
         [FromQuery] Guid[]? clientPersonIds = null,
         [FromQuery] string? remsNumber = null,
+        // A REMS.Department code: the Department column's values.
+        [FromQuery] string? department = null,
         [FromQuery] DateTime? submittedFrom = null,
         [FromQuery] DateTime? submittedTo = null,
         [FromQuery] DateTime? createdFrom = null,
@@ -252,7 +257,7 @@ public sealed class RemsEngagementController : ControllerBase
             new RemsClientFormQuery(
                 search, submitted, requestStatus, me, slice, SortRequest.Default, Page: 1, Limit: 1,
                 assignedAdminUserId, cseUserId, clientPersonIds, submittedFrom, submittedTo,
-                createdFrom, createdTo, updatedFrom, updatedTo, RemsNumber: remsNumber, CallerSeesAll: SeesWholeQueue()),
+                createdFrom, createdTo, updatedFrom, updatedTo, RemsNumber: remsNumber, CallerSeesAll: SeesWholeQueue(), Department: department),
             cancellationToken);
         return Ok(ApiResponseFactory.Success(counts, "COP Review quick-filter counts retrieved."));
     }
@@ -327,7 +332,7 @@ public sealed class RemsEngagementController : ControllerBase
                 "The client's submitted form cannot be corrected while the engagement is pending approval or approved."));
         }
 
-        if (rems.Client is null)
+        if (rems.Client is null || RemsDerived.IsIntakeNotNeeded(rems))
         {
             return NotFound(ApiResponseFactory.NotFound("This request has no intake form to show."));
         }
@@ -403,10 +408,12 @@ public sealed class RemsEngagementController : ControllerBase
 
     /// <summary>
     /// There is something to show: a completed intake (this request's own, or the client's on file), or the
-    /// form out with the client and whatever they have saved so far.
+    /// form out with the client and whatever they have saved so far. Never for an existing Maconomy customer
+    /// who was not asked for one.
     /// </summary>
     private static bool HasIntakeToShow(RemsRequest rems)
-        => rems.FormSubmittedOnUtc is not null || rems.InviteSentOnUtc is not null || rems.Client is { IsIntakeOnFile: true };
+        => !RemsDerived.IsIntakeNotNeeded(rems)
+            && (rems.FormSubmittedOnUtc is not null || rems.InviteSentOnUtc is not null || rems.Client is { IsIntakeOnFile: true });
 
     /// <summary>
     /// The intake view: whose completed answers these are (this request's, or the client's on file from

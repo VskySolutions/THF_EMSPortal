@@ -80,11 +80,11 @@
 
       <!-- Why the round cannot go out yet, where the button that would send it is. -->
       <q-banner
-        v-if="commissionProblem && (canShowSend || canShowResubmit)" dense
+        v-if="sendProblem && (canShowSend || canShowResubmit)" dense
         class="rems-approval__warn q-mt-md rounded-borders"
       >
         <template #avatar><q-icon name="o_warning" color="orange-9" /></template>
-        {{ commissionProblem }}
+        {{ sendProblem }}
       </q-banner>
 
       <div v-if="canShowSend" class="row justify-end q-mt-md">
@@ -124,7 +124,7 @@ const props = defineProps({
   engagement: { type: Object, required: true },
   // Whether the caller holds rems.approvals.send.
   canSend: { type: Boolean, default: false },
-  // Whether marketing has been saved (the tab is only reachable then; belt-and-braces here too).
+  // Whether the engagement has a saved marketing method: the round cannot go out without one.
   marketingSaved: { type: Boolean, default: false },
   // The read-only request page: the list and where the round stands, with nothing to pick or press.
   readonly: { type: Boolean, default: false }
@@ -144,9 +144,9 @@ const statusMeta = computed(() => engagementStatusOption(status.value));
 // The rejection reason is shown to staff/CSE when the engagement carries it (AC-REMS-020.2).
 const rejectionReason = computed(() => props.engagement.rejectionReason);
 
-// The Send action only appears for a Draft engagement, when the caller may send and marketing is saved.
-const canShowSend = computed(() =>
-  !props.readonly && status.value === "Draft" && props.canSend && props.marketingSaved);
+// The Send action appears for a Draft engagement when the caller may send. What is still missing
+// disables it and is said beside it, so the button never just disappears.
+const canShowSend = computed(() => !props.readonly && status.value === "Draft" && props.canSend);
 // Resubmission is offered on a Rejected engagement to a caller holding rems.approvals.send (AC-REMS-020.3).
 const canShowResubmit = computed(() => !props.readonly && status.value === "Rejected" && props.canSend);
 
@@ -177,7 +177,12 @@ const commissionProblem = computed(() => {
     "to 100% before this engagement can be sent for approval.";
 });
 
+const marketingProblem = computed(() => (props.marketingSaved
+  ? ""
+  : "No marketing method is saved yet. Choose at least one on the Marketing tab and save, then send for approval."));
+
 const blockedReason = computed(() => {
+  if (marketingProblem.value) return marketingProblem.value;
   if (serverBlockedReason.value) return serverBlockedReason.value;
   if (!approvers.value.length) {
     return "There is nobody to route this to yet — name a CSE, pick a department with a director, or add " +
@@ -186,6 +191,12 @@ const blockedReason = computed(() => {
   return commissionProblem.value;
 });
 const canRoute = computed(() => !blockedReason.value);
+// The banner beside the button. An empty approver list already says why above, so it is not repeated.
+const sendProblem = computed(() => {
+  if (marketingProblem.value) return marketingProblem.value;
+  if (!approvers.value.length) return "";
+  return serverBlockedReason.value || commissionProblem.value;
+});
 
 // ---- Add approvers ----
 // Editable while the engagement is unsent; once routed, the API locks the list too.

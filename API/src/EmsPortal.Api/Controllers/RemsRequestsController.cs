@@ -1144,8 +1144,8 @@ public sealed class RemsRequestsController : ControllerBase
     }
 
     /// <summary>
-    /// The hand-off to the admins for a client whose intake is already on file: no form goes out, and the
-    /// request moves straight to Admin Review reading the intake off the client. A copy, or a request whose
+    /// The hand-off to the admins for an existing client: no form goes out, and the request moves straight
+    /// to Admin Review, reading the intake off the client where one is on file. A copy, or a request whose
     /// client has the form out on another request, waits here until that intake is in.
     /// </summary>
     [HttpPost("{id:guid}/submit-for-review")]
@@ -1185,8 +1185,8 @@ public sealed class RemsRequestsController : ControllerBase
             return Refusal(CodeNotSubmittable,
                 $"Commission totals {allocated:0.##}% — the recipients on the Commission tab must add up to 100% first.");
         }
-        var (onFile, waiting) = await IntakeStandingAsync(rems, cancellationToken);
-        if (!onFile)
+        var (noForm, waiting) = await IntakeStandingAsync(rems, cancellationToken);
+        if (!noForm)
         {
             return Refusal(CodeIntakeNotOnFile, waiting ?? "This client has no intake on file. Send them the form instead.");
         }
@@ -2053,13 +2053,14 @@ public sealed class RemsRequestsController : ControllerBase
         => RemsSetupAccess.CanWork(User, r, me, await RemsSetupAccess.CoverForWorkAsync(_delegations, r, me, cancellationToken));
 
     /// <summary>
-    /// Where the client's intake stands for this draft: on file, or expected without this request sending
-    /// anything — out with the client on another request, or coming with the request a copy was made from
-    /// — with the reason to wait. Neither means the form has to go out from here.
+    /// Where the client's intake stands for this draft. No form goes out when it is on file or the client
+    /// is an existing Maconomy customer; it is expected without this request sending anything when it is
+    /// out on another request or coming with a copy's source, with the reason to wait. Neither means the
+    /// form has to go out from here, which is the brand-new client's case alone.
     /// </summary>
-    private async Task<(bool OnFile, string? Waiting)> IntakeStandingAsync(RemsRequest r, CancellationToken cancellationToken)
+    private async Task<(bool NoForm, string? Waiting)> IntakeStandingAsync(RemsRequest r, CancellationToken cancellationToken)
     {
-        if (r.Client is { IsIntakeOnFile: true })
+        if (r.Client is { IsIntakeOnFile: true } || RemsDerived.IsIntakeNotNeeded(r))
         {
             return (true, null);
         }
@@ -2087,8 +2088,8 @@ public sealed class RemsRequestsController : ControllerBase
         {
             return (false, null, false);
         }
-        var (onFile, waiting) = await IntakeStandingAsync(r, cancellationToken);
-        return onFile || waiting is not null ? (true, waiting, false) : (false, null, true);
+        var (noForm, waiting) = await IntakeStandingAsync(r, cancellationToken);
+        return noForm || waiting is not null ? (true, waiting, false) : (false, null, true);
     }
 
     /// <summary>The client's intake on file, with the number of the request it came in on.</summary>
@@ -2129,7 +2130,7 @@ public sealed class RemsRequestsController : ControllerBase
             MaconomySync: SyncViewFor(r, syncEnabled, canSync),
             MaconomyJobSync: JobSyncViewFor(r, jobContext, canSync, names),
             CopiedFrom: CopiedFromOf(r),
-            IntakeReused: RemsDerived.IsIntakeReused(r),
+            IntakeReused: RemsDerived.IsIntakeReused(r) || RemsDerived.IsIntakeNotNeeded(r),
             InviteSentOnUtc: r.InviteSentOnUtc,
             Department: r.Department?.Value);
     }
@@ -2229,7 +2230,8 @@ public sealed class RemsRequestsController : ControllerBase
                 && RemsClientCse.IsLocked(client, rems.Id, await RemsClientCse.HoldersAsync(_users, rems.TenantId, cancellationToken)),
             CanWork: canWork,
             WorkDeniedReason: canWork || frozen ? null : RemsSetupAccess.WorkDeniedReason(rems, me),
-            CanCorrectIntake: !frozen && RemsSetupAccess.CanCorrectIntake(User, rems, me));
+            CanCorrectIntake: !frozen && !RemsDerived.IsIntakeNotNeeded(rems) && RemsSetupAccess.CanCorrectIntake(User, rems, me),
+            IntakeNotNeeded: RemsDerived.IsIntakeNotNeeded(rems));
     }
 
     /// <summary>The client's intake link while the form is out with them, or null.</summary>
