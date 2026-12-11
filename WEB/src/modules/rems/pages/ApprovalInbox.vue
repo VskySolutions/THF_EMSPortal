@@ -14,20 +14,19 @@
     >
       <template #note>
         <template v-if="seesTenant">
-          Every request of <strong>{{ siteName }}</strong> that has been sent for approval — one row each,
-          on the round it is on now, and nothing from any other tenant.
-          <strong>Approval Status</strong> is where the whole request stands, and reads Approved only once
-          every approver has signed; <strong>Approvers</strong> shows where each of them stands.
-          Open a row to read the packet; a task is decided only by the approver who holds it.
-          <template v-if="canScopeTenant">To read another tenant's approvals, pick it in the tenant selector.</template>
+          Every request of <strong>{{ siteName }}</strong> that has been routed for approval — pending,
+          declined or approved — one row each, on the round it is on now.
         </template>
         <template v-else>
-          The requests routed to you to review — one row each.
-          <strong>Approval Status</strong> is where the whole request stands, and reads Approved only once
-          every approver has signed.
-          <strong>Your Decision</strong> is your own signature on it.
-          You only ever see your own tasks; a decision is final once made.
+          The requests you are on that have been routed for approval — pending, declined or approved — one
+          row each: the ones you approve, and the ones you raised, reviewed or look after as CSE.
         </template>
+        <strong>Approval Status</strong> is where the whole request stands, and reads Approved only once
+        every approver has signed; <strong>Approvers</strong> shows where each of them stands, and
+        <strong>Your Decision</strong> your own signature where you are one of them.
+        A task is decided only by the approver who holds it; a declined request is edited from here by
+        whoever raised it.
+        <template v-if="seesTenant && canScopeTenant">To read another tenant's approvals, pick it in the tenant selector.</template>
       </template>
     </app-list-header>
 
@@ -38,7 +37,7 @@
       <app-column-filters v-model="filters" :columns="filterableColumns" />
     </app-filter-drawer>
 
-    <!-- Keyed on the TASK: on the tenant-wide inbox one request has a row per approver. -->
+    <!-- One row per request, keyed on the task that carries it: the reader's own where they hold one. -->
     <app-data-table
       :page-key="pageKey"
       row-key="taskId"
@@ -51,7 +50,7 @@
       default-sort-by="updatedOnUtc"
       @request="onRequest"
       @refresh="load"
-      @row-click="(_, row) => openTask(row)"
+      @row-click="(_, row) => openRow(row)"
     >
       <!-- Counted shortcuts over the two status filters: a click here IS the drawer's filter. -->
       <template #quick-filters>
@@ -60,9 +59,8 @@
             v-model="filters.roundStatus" label="Approval Status" :options="roundQuick"
             :counts="quickCounts?.roundStatus"
           />
-          <!-- A decision is one approver's; the tenant-wide inbox, read per request, has no such group. -->
+          <!-- The reader's own signature: narrows to the rows they are an approver on. -->
           <quick-filter-group
-            v-if="!seesTenant"
             v-model="filters.status" label="Your Decision" :options="decisionQuick" :counts="quickCounts?.status"
           />
         </quick-filter-bar>
@@ -91,14 +89,15 @@
         </q-td>
       </template>
 
-      <!-- The reader's OWN decision, named as theirs. -->
+      <!-- The reader's OWN decision, named as theirs; blank on a row they are not an approver on. -->
       <template #body-cell-status="cell">
         <q-td :props="cell">
-          <app-option-badge :option="approvalStatusOption(cell.row.status)" />
+          <app-option-badge v-if="cell.row.isYours" :option="approvalStatusOption(cell.row.status)" />
+          <template v-else>—</template>
         </q-td>
       </template>
 
-      <!-- Where each approver on the round stands — the tenant-wide inbox, read per request. -->
+      <!-- Where each approver on the round stands. -->
       <template #body-cell-approvers="cell">
         <q-td :props="cell">
           <div class="row items-center q-gutter-xs">
@@ -162,13 +161,17 @@
         <q-td :props="cell">
           <!-- LINKS, not click handlers: each is a place, so the button is written as a route and renders
                as a real <a href> — which is what makes middle-click and "open in new tab" work. View reads
-               the whole request on one page, as on every other list; Review is the task itself, where the
-               checklist and the decision are. -->
+               the whole request on one page, as on every other list. The second is for whoever's turn it
+               is: Review to an approver (the task, with its checklist and decision), Edit to the initiator
+               of a declined request. -->
           <q-btn flat round dense color="primary" icon="o_visibility" :to="viewRoute(cell.row)">
             <q-tooltip>View</q-tooltip>
           </q-btn>
-          <q-btn flat round dense color="primary" icon="o_fact_check" :to="taskRoute(cell.row)">
-            <q-tooltip>{{ seesTenant ? "Open the task" : "Review and decide" }}</q-tooltip>
+          <q-btn v-if="opensTask(cell.row)" flat round dense color="primary" icon="o_fact_check" :to="taskRoute(cell.row)">
+            <q-tooltip>{{ taskTip(cell.row) }}</q-tooltip>
+          </q-btn>
+          <q-btn v-if="cell.row.canEdit" flat round dense color="primary" icon="o_edit" :to="editRoute(cell.row)">
+            <q-tooltip>Edit — rework the declined setup and resubmit it</q-tooltip>
           </q-btn>
           <!-- Sync now: post the approved client to Maconomy. Offered once the request is approved, while
                the client is not in Maconomy yet or the last attempt failed, and only with the sync on. -->
@@ -202,8 +205,9 @@
         <div class="full-width column flex-center q-pa-xl text-grey-6">
           <q-icon name="o_task_alt" size="40px" class="q-mb-sm" />
           <div class="text-subtitle1 q-mb-xs">No approvals</div>
-          <div v-if="seesTenant">No request in this tenant has been routed for approval yet.</div>
-          <div v-else>You have no requests awaiting your review right now.</div>
+          <div v-if="filterChips.length">Nothing matches the filters above — clear them to see the rest.</div>
+          <div v-else-if="seesTenant">No request in this tenant has been routed for approval yet.</div>
+          <div v-else>None of your requests has been routed for approval yet.</div>
         </div>
       </template>
     </app-data-table>
@@ -216,9 +220,8 @@
 </template>
 
 <script setup>
-// The task-isolated REMS Approval Inbox (WO-117 Part B, AC-REMS-019): the REQUESTS routed to the caller,
-// one row each. A Tenant Admin or Super Admin reads the whole tenant instead — one row per approver on
-// the round each request is on now, with an Approver column and filter.
+// Approvals: every request that has been routed — pending, declined or approved — one row each. A reader
+// sees the ones they are on (approver, initiator, reviewer, CSE); an admin role reads the whole tenant.
 import { ref, computed, watch, toRef, onMounted } from "vue";
 import { debounce } from "quasar";
 import { useRouter, useRoute } from "vue-router";
@@ -230,7 +233,7 @@ import { useFilterMemory } from "composables/useFilterMemory";
 import { useDateFormat } from "composables/useDateFormat";
 import { useAuditColumns } from "composables/useAuditColumns";
 import { useRemsMeta, REMS_ROUND_PARTIALLY_APPROVED } from "modules/rems/useRemsMeta";
-import { useAuthStore } from "stores/auth";
+import { REMS_STATUS } from "modules/rems/remsStatus";
 import { useSiteName } from "composables/useSiteName";
 import { useTenantScope } from "composables/useTenantScope";
 
@@ -254,22 +257,21 @@ const route = useRoute();
 const notify = useNotify();
 const fmt = useDateFormat();
 const auditColumns = useAuditColumns();
-const auth = useAuthStore();
 const {
-  approvalStatusOption, approvalStatusFilterOptions, roundStatusOption, roundStatusFilterOptions, approverRoleLabel
+  approvalStatusOption, approvalStatusFilterOptions, roundStatusOption, roundStatusFilterOptions, approverRoleLabel,
+  seesAllRequests
 } = useRemsMeta();
 
-// Whose inbox this is: a Tenant Admin or Super Admin reads every approver's tasks in the tenant, and the
-// API scopes the list the same way from the roles on the token.
-const seesTenant = computed(() => auth.roles.includes("SuperAdmin") || auth.roles.includes("TenantAdmin"));
+// Whose list this is: an admin role (Admin, Tenant Admin, Super Admin) reads every routed request in the
+// tenant, and the API scopes the list the same way from the roles on the token.
+const seesTenant = seesAllRequests;
 // The tenant the rows belong to, named in the title so the scope is never in doubt: a Tenant Admin's own
 // tenant, or the one a Super Admin has picked in the tenant selector (the API follows the same pick).
 // Named as the site is (the branding's name, else the tenant's); the branding reloads with that pick.
 const { canScopeTenant } = useTenantScope();
 const siteName = useSiteName();
 const title = computed(() => (seesTenant.value ? `Approvals · ${siteName.value}` : "My Approvals"));
-// The two views keep separate column and page-size preferences: a column list saved on the personal inbox
-// would otherwise hide the Approver column the tenant-wide one adds.
+// The two scopes keep the separate column and page-size preferences they always had.
 const pageKey = seesTenant.value ? "rems-approvals-tenant" : "rems-approvals";
 
 // Where the whole ROUND stands, from the counts every row carries — the REMS.ApprovalRoundStatus value,
@@ -294,8 +296,7 @@ const syncedTooltip = (row) => {
 const cseFilterOptions = ref([]);
 // The Client filter likewise offers the clients on the inbox — any of them at once.
 const clientFilterOptions = ref([]);
-// And the Approvers filter the approvers on it — a tenant-wide inbox only, since on their own it is them —
-// which narrows to the requests one approver is on.
+// And the Approvers filter the approvers on it, which narrows to the requests one approver is on.
 const approverFilterOptions = ref([]);
 const toOptions = (rows) => (rows || []).map((u) => ({ label: u.name, value: u.id }));
 onMounted(async () => {
@@ -303,7 +304,7 @@ onMounted(async () => {
     const [cses, clients, approvers] = await Promise.all([
       remsApi.myApprovalCses(),
       remsApi.myApprovalClients(),
-      seesTenant.value ? remsApi.myApprovalApprovers() : Promise.resolve([])
+      remsApi.myApprovalApprovers()
     ]);
     cseFilterOptions.value = toOptions(cses);
     clientFilterOptions.value = toOptions(clients);
@@ -338,15 +339,11 @@ const columns = computed(() => [
     default: true,
     filterOptions: roundStatusFilterOptions.value
   },
-  // Everyone on the round and where they stand — the tenant-wide inbox, whose row is a request. Not
-  // sortable: a row has several.
-  ...(seesTenant.value
-    ? [{ name: "approvers", label: "Approvers", field: (r) => (r.approvers || []).map((a) => a.approver?.name).filter(Boolean).join(", "), align: "left", sortable: false, default: true, filterOptions: approverFilterOptions.value }]
-    : []),
-  // Whose signature, said in the heading — an approver's own inbox only; a request row has no decision.
-  ...(seesTenant.value
-    ? []
-    : [{ name: "status", label: "Your Decision", field: "status", align: "left", sortable: true, default: true, filterOptions: approvalStatusFilterOptions.value }]),
+  // Everyone on the round and where they stand. Not sortable: a row has several.
+  { name: "approvers", label: "Approvers", field: (r) => (r.approvers || []).map((a) => a.approver?.name).filter(Boolean).join(", "), align: "left", sortable: false, default: true, filterOptions: approverFilterOptions.value },
+  // Whose signature, said in the heading; blank where the reader is not an approver on the row. Not
+  // sortable: a row not carried by the reader's task has no decision to order by.
+  { name: "status", label: "Your Decision", field: (r) => (r.isYours ? r.status : "—"), align: "left", sortable: false, default: true, filterOptions: approvalStatusFilterOptions.value },
   // Not sortable: how much of the round is outstanding is counted from the tasks loaded with each row.
   {
     name: "approvals",
@@ -359,8 +356,8 @@ const columns = computed(() => [
   },
   { name: "sentOnUtc", label: "Sent", field: "sentOnUtc", align: "left", sortable: true, default: true, filterType: "dateRange" },
   // Off by default, but offered in the Columns menu so nothing the row returns is unreachable.
-  // On a request row this is when its round closed, which the server cannot order by.
-  { name: "decidedOnUtc", label: "Decided", field: (r) => (r.decidedOnUtc ? fmt.formatDateTime(r.decidedOnUtc) : "—"), align: "left", sortable: !seesTenant.value, default: false, filterType: "dateRange" },
+  // The reader's own decision where the row is theirs, else when its round closed: not one thing to order by.
+  { name: "decidedOnUtc", label: "Decided", field: (r) => (r.decidedOnUtc ? fmt.formatDateTime(r.decidedOnUtc) : "—"), align: "left", sortable: false, default: false, filterType: "dateRange" },
   ...auditColumns({ dateRanges: true }),
   { name: "actions", label: "Actions", field: "actions", align: "left" }
 ]);
@@ -379,7 +376,7 @@ const listFilters = () => {
   return {
     search: search.value || undefined,
     remsNumber: filters.remsNumber?.trim() || undefined,
-    status: seesTenant.value ? undefined : filters.status || undefined,
+    status: filters.status || undefined,
     roundStatus: filters.roundStatus || undefined,
     cseUserId: filters.cse || undefined,
     approverUserId: filters.approvers || undefined,
@@ -427,11 +424,11 @@ const {
 // How many messages and emails sit behind each row's icons: one read per page.
 const { sync: syncCounts, conversationCount, conversationTip } = useRemsRowCounts();
 watch(rows, (list) => syncCounts(list.map((r) => r.remsId)));
-useFilterMemory(pageKey, seesTenant.value
-  ? { roundStatus: toRef(filters, "roundStatus") }
-  : { roundStatus: toRef(filters, "roundStatus"), status: toRef(filters, "status") });
+// Pending is preselected for a reader who has never changed or cleared these shortcuts: it is what is in play.
+useFilterMemory(pageKey, { roundStatus: toRef(filters, "roundStatus"), status: toRef(filters, "status") },
+  { roundStatus: "Pending" });
 // The dashboard's Approvals link asks for the reader's undecided tasks, over what was remembered.
-if (!seesTenant.value && route.query.status) {
+if (route.query.status) {
   filters.status = route.query.status;
   filters.roundStatus = null;
 }
@@ -462,8 +459,19 @@ const approverHint = (a) => {
 const taskRoute = (row) => ({ name: "rems_approval_task", params: { taskId: row.taskId } });
 // The request itself, read-only, on one page.
 const viewRoute = (row) => ({ name: "rems_request", params: { id: row.remsId } });
+// A declined request, opened as the form by whoever reworks it.
+const editRoute = (row) => ({ name: "rems_request_edit", params: { id: row.remsId } });
+// The task opens for the approver who holds it, and read-only for an admin role; anybody else on the
+// request reads the request itself.
+const opensTask = (row) => row.isYours || seesTenant.value;
+const taskTip = (row) => {
+  if (!row.isYours) return "Open the task";
+  return row.status === "Pending" && row.requestStatus === REMS_STATUS.PENDING_APPROVAL
+    ? "Review and decide"
+    : "Open your task";
+};
 // Still a push for the ROW click, which has nowhere to hang an href.
-const openTask = (row) => router.push(taskRoute(row));
+const openRow = (row) => router.push(opensTask(row) ? taskRoute(row) : viewRoute(row));
 
 // ---- Sync now ----
 // One attempt, inline. A failed post is a result with a reason, not an error; only a refusal (sync off,

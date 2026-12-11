@@ -19,19 +19,18 @@ public static class Roles
     //
     // What a person IS to the firm. Holding one makes them offerable in the picker that fills that seat
     // on an engagement; the names carry spaces because the picker and the roles UI show them as they are.
-    // A CSE grants nothing. An Engagement Executive or Billing Manager may also raise requests, for
-    // clients already on file only (Permissions.ForExistingClientInitiator).
+    // Every one of them grants the same COP set (Permissions.ForCopUser).
     public const string Cse = "CSE";
     public const string EngagementExecutive = "Engagement Executive";
     public const string BillingManager = "Billing Manager";
 
     /// <summary>
     /// On every engagement's approver list by standing, like the Department Director and the CSE: nothing
-    /// writes its holders onto the editable list, so nothing takes them off. Grants no permission.
+    /// writes its holders onto the editable list, so nothing takes them off. Grants the shared COP set, like every non-admin role.
     /// </summary>
     public const string ManagingShareholder = "Managing Shareholder";
 
-    /// <summary>A shareholder of the firm. A standing only: it grants nothing and no longer approves.</summary>
+    /// <summary>A shareholder of the firm. It no longer approves; it grants the shared COP set, like every non-admin role.</summary>
     public const string Shareholder = "Shareholder";
 
     // There is deliberately no Approver role: the "add approvers" picker offers every user in the tenant,

@@ -1,6 +1,5 @@
 import { ref, computed } from "vue";
 import { useAuthStore } from "stores/auth";
-import { Permissions } from "composables/usePermissions";
 import { optionSetApi } from "services/api";
 import { useRemsOptionCatalog, ensureRemsOptionsLoaded } from "modules/rems/useRemsOptionCatalog";
 import { REMS_STATUS } from "modules/rems/remsStatus";
@@ -176,23 +175,16 @@ export function useRemsMeta () {
   // form (AC-REMS-002.5 / 005.6); until then it stays disabled.
   const emsDetailAvailable = (row) => row?.clientSubmissionState === "Submitted";
 
-  // Why engagement setup is closed to this user on this row, or null when it is theirs to work.
-  const isElevated = () => auth.roles.includes("SuperAdmin") || auth.roles.includes("TenantAdmin");
-  const engagementOwnerDenial = (row) => {
-    if (isElevated()) return null;
-    const assignee = row?.assignedAdmin?.id;
-    if (!assignee) return "Waiting for pickup — pick this request up to work its engagement setup";
-    if (assignee !== auth.user?.userId) {
-      return `Picked up by ${row.assignedAdmin?.name || "another Admin"} — only they can work its engagement setup`;
-    }
-    return null;
-  };
-  // The row action that opens a request as a FORM, named for who presses it: whoever runs the review
-  // (rems.engagements.manage) manages a request — picks it up, works it, sends it back, routes it — and
-  // everyone else edits their own. View, beside it, reads the whole request and is everybody's.
-  const workAction = computed(() => (auth.hasPermission(Permissions.RemsEngagementsManage)
-    ? { label: "Manage", icon: "o_edit_note" }
-    : { label: "Edit", icon: "o_edit" }));
+  // The row action that opens a request as a FORM, named for the stage: a request in review is managed —
+  // picked up, worked, sent back, routed — and one with its initiator is edited. View, beside it, reads
+  // the whole request and is everybody's.
+  const MANAGE_ACTION = { label: "Manage", icon: "o_edit_note" };
+  const EDIT_ACTION = { label: "Edit", icon: "o_edit" };
+  const workActionFor = (status) =>
+    ([REMS_STATUS.ADMIN_REVIEW, REMS_STATUS.AWAITING_ADMIN_CONFIRMATION].includes(status) ? MANAGE_ACTION : EDIT_ACTION);
+  // Who reads every request on every list: the admin roles, as the API scopes them.
+  const seesAllRequests = computed(() =>
+    ["SuperAdmin", "TenantAdmin", "Admin"].some((role) => auth.roles.includes(role)));
   // The email-log / COP-inbox action is meaningful once a form has been sent to the customer — never on a
   // request that reused the client's intake on file, which emailed nothing.
   const emsFormActivity = (row) =>
@@ -275,8 +267,8 @@ export function useRemsMeta () {
     submissionStateLabel,
     approverRoleLabel,
     approvalStatusLabel,
-    engagementOwnerDenial,
-    workAction,
+    workActionFor,
+    seesAllRequests,
     emsDetailAvailable,
     emsFormActivity
   };

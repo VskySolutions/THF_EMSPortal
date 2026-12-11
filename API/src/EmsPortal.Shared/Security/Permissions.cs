@@ -68,8 +68,8 @@ public static class Permissions
     /// <summary>Create, edit, reorder, and delete a tenant's own option lists and values.</summary>
     public const string OptionSetsManage = "optionSets.manage";
 
-    // REMS — Real Estate Management System (WO-110+). The operational roles Partner/Admin are composed of
-    // these keys (see ForPartner/ForAdmin), and two of the seat roles of a subset (ForExistingClientInitiator).
+    // REMS — Real Estate Management System (WO-110+). Every role below Tenant Admin carries the same set of
+    // these keys (ForCopUser); the Admin role adds the setup keys (ForAdmin).
     /// <summary>View REMS requests.</summary>
     public const string RemsRequestsRead = "rems.requests.read";
     /// <summary>Create REMS requests.</summary>
@@ -85,13 +85,11 @@ public static class Permissions
     public const string RemsClientsCreate = "rems.clients.create";
     /// <summary>
     /// Pick a REMS request up from COP Review, and hand it back. Nobody assigns anybody — the key means
-    /// "may claim work off the shared queue", so it belongs to the admins who work that queue and to
-    /// nobody else. The name is historical; read it as the pick-up right.
+    /// "may claim work off the shared queue". The name is historical; read it as the pick-up right.
     /// </summary>
     public const string RemsRequestsAssign = "rems.requests.assign";
-    // Which requests an admin may SEE is deliberately not a permission of its own: COP Review is the whole
-    // tenant's queue and every admin reads all of it, because a request waiting for pickup has to be
-    // visible to the person who might pick it up.
+    // Which requests a caller SEES is not a permission either: each list is cut by status and by who is
+    // on the request (RemsRequestRepository), and a request waiting for pickup shows to everybody.
     /// <summary>Create, edit, and configure REMS forms.</summary>
     public const string RemsFormsManage = "rems.forms.manage";
     /// <summary>Send REMS forms to recipients.</summary>
@@ -112,7 +110,7 @@ public static class Permissions
     /// Configure REMS for the tenant: which user directs each department, and whatever else becomes
     /// tenant-wide REMS setup. Separate from <see cref="RemsEngagementsManage"/> on purpose — working the
     /// engagements that flow through a configuration is not the same right as deciding the configuration,
-    /// and every REMS Admin holds the former.
+    /// and everybody holds the former.
     /// </summary>
     public const string RemsSettingsManage = "rems.settings.manage";
 
@@ -184,46 +182,22 @@ public static class Permissions
         RemsApprovalsSend, RemsEmailLogRead, RemsSettingsManage, RemsDelegationsManage
     };
 
-    /// <summary>REMS Partner: works their own requests (read/create/update/delete a draft), files new clients and sends requests to the client.</summary>
-    public static IReadOnlyList<string> ForPartner() => new[]
-    {
-        // RemsFormsSend is a Partner permission: the initiator emails the intake link to the client
-        // themselves rather than handing the request to an admin to send.
-        //
-        // RemsRequestsAssign is NOT: it means "may pick a request up", which is the admins' move on a
-        // queue a partner never works.
-        RemsRequestsRead, RemsRequestsCreate, RemsRequestsUpdate, RemsRequestsDelete, RemsClientsCreate,
-        // The email log follows the sending: the person chasing a client is the one who needs to know
-        // whether the last three emails reached them, and since Phase 16 that person is the initiator
-        // rather than an admin. Reading it is still record-scoped on top of this — the endpoint asks
-        // RemsSetupAccess.CanRead, so holding the key is not permission to read every request's log.
-        RemsFormsSend, RemsEmailLogRead, OptionSetsRead
-    };
-
-    /// <summary>REMS Admin: full request lifecycle plus pool, forms, engagements, approvals routing and the email log.</summary>
-    public static IReadOnlyList<string> ForAdmin() => new[]
+    /// <summary>
+    /// The one COP set every role below Tenant Admin carries: raise a request (new clients included), send
+    /// it, pick one up, work it and route it for approval. Who may do what to WHICH request is a record
+    /// rule (RemsSetupAccess), not a key.
+    /// </summary>
+    public static IReadOnlyList<string> ForCopUser() => new[]
     {
         RemsRequestsRead, RemsRequestsCreate, RemsRequestsUpdate, RemsRequestsDelete, RemsRequestsAssign,
         RemsClientsCreate,
         RemsFormsManage, RemsFormsSend, RemsEngagementsManage,
-        RemsApprovalsSend, RemsEmailLogRead, OptionSetsRead,
-        // The firm's REMS setup and its cover arrangements are run by the people who run REMS.
-        RemsSettingsManage, RemsDelegationsManage
+        RemsApprovalsSend, RemsEmailLogRead, OptionSetsRead
     };
 
-    /// <summary>
-    /// Engagement Executive and Billing Manager: the Partner's set without <see cref="RemsClientsCreate"/>,
-    /// so they raise requests for clients already on file and never file a new one.
-    /// </summary>
-    public static IReadOnlyList<string> ForExistingClientInitiator()
-        => ForPartner().Where(p => p != RemsClientsCreate).ToArray();
-
-    /// <summary>
-    /// The seat roles that grant nothing: CSE, Managing Shareholder and Shareholder. What their holders
-    /// do follows from being ON the engagement, not from a permission key; requiring one could only lock
-    /// a genuine CSE or approver out.
-    /// </summary>
-    public static IReadOnlyList<string> ForSeatRole() => Array.Empty<string>();
+    /// <summary>REMS Admin: the shared set, plus the firm's REMS setup and its cover arrangements.</summary>
+    public static IReadOnlyList<string> ForAdmin()
+        => ForCopUser().Concat(new[] { RemsSettingsManage, RemsDelegationsManage }).ToArray();
 
     /// <summary>
     /// The seeded permission set for a system role name (SuperAdmin/TenantAdmin, the REMS operational
@@ -235,11 +209,10 @@ public static class Permissions
     {
         Roles.SuperAdmin => ForSuperAdmin(),
         Roles.TenantAdmin => ForTenantAdmin(),
-        Roles.Partner => ForPartner(),
         Roles.Admin => ForAdmin(),
-        Roles.EngagementExecutive or Roles.BillingManager => ForExistingClientInitiator(),
-        // Listed rather than left to fall through, so granting nothing is visibly a decision.
-        Roles.Cse or Roles.ManagingShareholder or Roles.Shareholder => ForSeatRole(),
+        // The seats grant what everybody holds: what a seat adds is being offered in its picker.
+        Roles.Partner or Roles.EngagementExecutive or Roles.BillingManager
+            or Roles.Cse or Roles.ManagingShareholder or Roles.Shareholder => ForCopUser(),
         _ => Array.Empty<string>(),
     };
 }

@@ -178,16 +178,16 @@ const sections = [
     key: "rems",
     label: () => siteName.value,
     icon: "o_business_center",
-    // Three lists, one per role, plus the shared Related Entities board.
+    // Three lists, one per stage — a request is on exactly one of them — plus the Related Entities board.
     items: [
       // Open to everyone, like Approvals: the list shows the requests you raised or are named on, so a
       // user with no REMS work sees an empty list rather than a menu that hides the page from them.
-      { label: "My Requests", icon: "o_space_dashboard", to: "/rems/partner", permissions: null, countKey: "myRequests", countTip: "Your drafts and requests sent back to you" },
-      { label: "COP Review", icon: "o_fact_check", to: "/rems/ems-review", permissions: [Permissions.RemsEngagementsManage], countKey: "copReview", countTip: "Waiting for pickup, or under your review" },
-      // Open to everyone too, and for a different reason from the two above: this list is not scoped to the
+      { label: "My Requests", icon: "o_space_dashboard", to: "/rems/partner", permissions: null, countKey: "myRequests", countTip: "Your drafts" },
+      { label: "COP Review", icon: "o_fact_check", to: "/rems/ems-review", permissions: [Permissions.RemsEngagementsManage], countKey: "copReview", countTip: "Waiting for pickup, under your review, or returned to you" },
+      { label: "Approvals", icon: "o_approval", to: "/rems/approvals", permissions: null, countKey: "approvals", countTip: "Awaiting your decision, or declined and back with you" },
+      // Open to everyone too, and for a different reason from the lists above: this one is not scoped to the
       // caller's own work at all.
-      { label: "Related Entities", icon: "o_account_tree", to: "/rems/related-entities", permissions: null },
-      { label: "Approvals", icon: "o_approval", to: "/rems/approvals", permissions: null, countKey: "approvals", countTip: "Awaiting an approval decision" }
+      { label: "Related Entities", icon: "o_account_tree", to: "/rems/related-entities", permissions: null }
     ]
   },
   {

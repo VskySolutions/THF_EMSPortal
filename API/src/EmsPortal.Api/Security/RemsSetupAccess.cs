@@ -43,11 +43,34 @@ internal static class RemsSetupAccess
     public static bool CanCompleteIntake(ClaimsPrincipal user, RemsRequest rems, Guid me)
         => IsElevated(user) || IsRemsAdmin(user) || IsInitiator(rems, me) || rems.Client?.CSEId == me;
 
-    /// <summary>May READ the setup.</summary>
+    /// <summary>
+    /// May READ the setup: the people on the request and the admin roles. By role and not by
+    /// rems.engagements.manage, which everybody holds.
+    /// </summary>
     public static bool CanRead(ClaimsPrincipal user, RemsRequest rems, Guid me)
-        => IsElevated(user)
-            || IsParticipant(rems, me)
-            || user.HasPermission(Permissions.RemsEngagementsManage);
+        => IsElevated(user) || IsRemsAdmin(user) || IsParticipant(rems, me);
+
+    /// <summary>
+    /// Nobody reviews their own request: whoever raised it, or had it raised for them, neither picks it up
+    /// nor works it while it is in review. No role is exempt.
+    /// </summary>
+    public static bool MayReview(RemsRequest rems, Guid me) => !IsInitiator(rems, me);
+
+    /// <summary>The refusal that goes with a failed <see cref="MayReview"/>.</summary>
+    public const string OwnRequestReason =
+        "You raised this request, so its review is somebody else's. Another user has to pick it up and send it for approval.";
+
+    /// <summary>
+    /// May CORRECT a client's submitted intake: the reviewer holding the request, or an admin role — never
+    /// the person who raised it while it is in review.
+    /// </summary>
+    public static bool CanCorrectIntake(ClaimsPrincipal user, RemsRequest rems, Guid me)
+    {
+        var admin = IsElevated(user) || IsRemsAdmin(user);
+        return RemsRequestStatuses.IsWithAdmin(rems.Status!.Value)
+            ? MayReview(rems, me) && (admin || rems.AdminAssignedToId == me)
+            : admin;
+    }
 
     /// <summary>
     /// May VIEW the request on the read-only page, which is the firm's: open to every signed-in user once
@@ -72,6 +95,12 @@ internal static class RemsSetupAccess
     /// <param name="initiatorHasCover"> Whether <see cref="PrincipalOf"/> has any REMS delegation in force today (<c>IRemsDelegationRepository.HasActiveDelegateAsync</c>). Passed in rather than looked up here so this stays a pure rule; a caller with no CSE in play may pass false without querying. </param>
     public static bool CanWork(ClaimsPrincipal user, RemsRequest rems, Guid me, bool initiatorHasCover)
     {
+        // In review the initiator stands aside, whatever they hold and whatever role they have.
+        if (RemsRequestStatuses.IsWithAdmin(rems.Status!.Value) && !MayReview(rems, me))
+        {
+            return false;
+        }
+
         if (IsElevated(user))
         {
             return true;
@@ -108,12 +137,14 @@ internal static class RemsSetupAccess
             : Task.FromResult(false);
 
     /// <summary>The refusal that goes with a failed <see cref="CanWork"/>, worded for the stage it failed at.</summary>
-    public static string WorkDeniedReason(RemsRequest rems)
+    public static string WorkDeniedReason(RemsRequest rems, Guid? me = null)
         => RemsRequestStatuses.IsRework(rems.Status!.Value)
-            ? "This request has been returned to the person who raised it. Only they, or a REMS Admin, can work its engagement setup — the CSE can take it on only where the initiator has named a REMS delegate."
+            ? "This request has been returned to the person who raised it. Only they, or a COP Admin, can work its engagement setup — the CSE can take it on only where the initiator has named a delegate."
             : RemsRequestStatuses.IsWithInitiator(rems.Status!.Value)
-            ? "This request is with the person who raised it; only they (or the CSE named on it), or a REMS Admin, can work its engagement setup."
+            ? "This request is with the person who raised it; only they (or the CSE named on it), or a COP Admin, can work its engagement setup."
+            : me is { } caller && !MayReview(rems, caller)
+                ? OwnRequestReason
             : rems.AdminAssignedToId is null
                 ? "This request is waiting for pickup. Pick it up from COP Review to work its engagement setup."
-                : "This request is being reviewed by another admin; only they can work its engagement setup.";
+                : "This request is being reviewed by somebody else; only they can work its engagement setup.";
 }

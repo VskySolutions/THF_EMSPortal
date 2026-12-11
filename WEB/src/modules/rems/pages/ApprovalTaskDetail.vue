@@ -716,7 +716,7 @@ const requestRows = computed(() => {
       value: r.clientSubmissionState ? submissionStateOption(r.clientSubmissionState).label : "—",
       hint: r.clientSubmissionState ? submissionStateOption(r.clientSubmissionState).description : ""
     },
-    { label: "Assigned Admin", value: text(r.assignedAdmin?.name) },
+    { label: "Picked Up By", value: text(r.assignedAdmin?.name) },
     { label: "CSE", value: text(r.cse?.name) },
     { label: "Requested By", value: `${r.requestedBy || "—"} · ${fmt.formatDateTime(r.createdOnUtc)}` }
   ];

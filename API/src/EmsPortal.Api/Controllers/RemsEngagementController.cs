@@ -147,11 +147,13 @@ public sealed class RemsEngagementController : ControllerBase
             ? RemsClientFormAssignment.Mine
             : RemsClientFormAssignment.All;
 
+        var elevated = RemsSetupAccess.IsElevated(User);
+        var seesAll = SeesWholeQueue();
         var (items, total) = await _requests.ListClientFormsAsync(
             new RemsClientFormQuery(
                 search, submitted, requestStatus, me, slice, new SortRequest(sortBy, descending), page, limit,
                 assignedAdminUserId, cseUserId, clientPersonIds, submittedFrom, submittedTo,
-                createdFrom, createdTo, updatedFrom, updatedTo, RemsNumber: remsNumber),
+                createdFrom, createdTo, updatedFrom, updatedTo, RemsNumber: remsNumber, CallerSeesAll: seesAll),
             cancellationToken);
         var names = await _users.GetFullNamesAsync(
             items.SelectMany(i => new[] { i.AdminAssignedToId, i.CSEId, i.CreatedById, i.UpdatedById })
@@ -160,32 +162,46 @@ public sealed class RemsEngagementController : ControllerBase
 
         string? NameOf(Guid? id) => id is { } uid && names.TryGetValue(uid, out var n) ? n : null;
 
-        // Asked once for the whole page: the permission is the caller's, so only the row's own claimed/
-        // unclaimed state varies. Drafts cannot reach this list, so being unclaimed is the whole test.
+        // Asked once for the whole page: the permission is the caller's, so only the row's own state varies.
         var mayAssign = User.HasPermission(Permissions.RemsRequestsAssign);
         // Copy raises a request, so it takes the create permission; nothing on this list is a draft, so every row is readable.
         var mayCopy = User.HasPermission(Permissions.RemsRequestsCreate);
         var syncStatuses = await SyncStatusesAsync(items, cancellationToken);
 
-        var rows = items.Select(i => new RemsClientFormRow(
-            i.RemsId, i.RemsNumber, i.ClientName, i.ClientNameSuffix,
-            i.RequestStatus,
-            HasForm: true, i.Submitted, i.SubmittedOnUtc,
-            RemsWorkspaceMapper.UserRef(i.AdminAssignedToId, names), RemsWorkspaceMapper.UserRef(i.CSEId, names),
-            CanPickUp: mayAssign && i.AdminAssignedToId is null,
-            // The holder's move alone: an elevated caller works a held request around its admin
-            // (RemsSetupAccess.CanWork), and does not give it up for them.
-            CanHandBack: mayAssign && i.AdminAssignedToId is { } holder && holder == me,
-            NameOf(i.CreatedById), i.CreatedOnUtc, NameOf(i.UpdatedById), i.UpdatedOnUtc,
-            MaconomySyncStatus: syncStatuses.TryGetValue(i.RemsId, out var sync) ? sync.Customer : null,
-            MaconomyJobSync: sync.Job,
-            CopiedFromRemsNumber: i.CopiedFromRemsNumber,
-            CanCopy: mayCopy,
-            IntakeReused: i.IntakeReused,
-            MaconomyCustomerNumber: i.MaconomyCustomerNumber));
+        var rows = items.Select(i =>
+        {
+            // Nobody reviews their own request (RemsSetupAccess.MayReview), so it is never theirs to pick up.
+            var isInitiator = i.CreatedById == me || i.OnBehalfOfUserId == me;
+            var inReview = RemsRequestStatuses.IsWithAdmin(i.RequestStatus);
+            // Whose turn it is: the reviewer's while it is in review, and whoever it was returned to after.
+            var canManage = inReview
+                ? !isInitiator && (elevated || i.AdminAssignedToId == me)
+                : isInitiator || seesAll || i.ReturnedToUserId == me;
+            return new RemsClientFormRow(
+                i.RemsId, i.RemsNumber, i.ClientName, i.ClientNameSuffix,
+                i.RequestStatus,
+                HasForm: true, i.Submitted, i.SubmittedOnUtc,
+                RemsWorkspaceMapper.UserRef(i.AdminAssignedToId, names), RemsWorkspaceMapper.UserRef(i.CSEId, names),
+                CanPickUp: mayAssign && inReview && i.AdminAssignedToId is null && !isInitiator,
+                // The holder's own move. A Tenant Admin or Super Admin releases somebody else's instead.
+                CanHandBack: mayAssign && i.AdminAssignedToId is { } holder && holder == me,
+                NameOf(i.CreatedById), i.CreatedOnUtc, NameOf(i.UpdatedById), i.UpdatedOnUtc,
+                MaconomySyncStatus: syncStatuses.TryGetValue(i.RemsId, out var sync) ? sync.Customer : null,
+                MaconomyJobSync: sync.Job,
+                CopiedFromRemsNumber: i.CopiedFromRemsNumber,
+                CanCopy: mayCopy,
+                IntakeReused: i.IntakeReused,
+                MaconomyCustomerNumber: i.MaconomyCustomerNumber,
+                CanManage: canManage,
+                CanRelease: elevated && i.AdminAssignedToId is { } other && other != me,
+                IsOwnRequest: isInitiator);
+        });
 
         return Ok(ApiResponseFactory.Paginated(rows, "REMS client forms retrieved.", page, limit, total));
     }
+
+    /// <summary>An admin role reads the whole review queue; anybody else what is unclaimed and what they are on.</summary>
+    private bool SeesWholeQueue() => RemsSetupAccess.IsElevated(User) || RemsSetupAccess.IsRemsAdmin(User);
 
     /// <summary>The clients across the queue, for its Client filter — whoever the list could narrow to.</summary>
     [HttpGet("client-forms/clients")]
@@ -193,7 +209,12 @@ public sealed class RemsEngagementController : ControllerBase
     [ProducesResponseType<ApiResponse<IEnumerable<RemsClientChoice>>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ClientFormClients(CancellationToken cancellationToken)
     {
-        var clients = await _requests.ListClientFormClientsAsync(cancellationToken);
+        if (User.GetUserId() is not { } me)
+        {
+            return Unauthorized(ApiResponseFactory.Unauthorized("No user context."));
+        }
+
+        var clients = await _requests.ListClientFormClientsAsync(me, SeesWholeQueue(), cancellationToken);
         return Ok(ApiResponseFactory.Success(clients, "COP Review clients retrieved."));
     }
 
@@ -231,7 +252,7 @@ public sealed class RemsEngagementController : ControllerBase
             new RemsClientFormQuery(
                 search, submitted, requestStatus, me, slice, SortRequest.Default, Page: 1, Limit: 1,
                 assignedAdminUserId, cseUserId, clientPersonIds, submittedFrom, submittedTo,
-                createdFrom, createdTo, updatedFrom, updatedTo, RemsNumber: remsNumber),
+                createdFrom, createdTo, updatedFrom, updatedTo, RemsNumber: remsNumber, CallerSeesAll: SeesWholeQueue()),
             cancellationToken);
         return Ok(ApiResponseFactory.Success(counts, "COP Review quick-filter counts retrieved."));
     }
@@ -326,13 +347,15 @@ public sealed class RemsEngagementController : ControllerBase
             if (!RemsSetupAccess.CanCompleteIntake(User, rems, me))
             {
                 return StatusCode(StatusCodes.Status403Forbidden, ApiResponseFactory.Forbidden(
-                    "Only the people on this request, or a REMS Admin, can complete the client's form for them."));
+                    "Only the people on this request, or a COP Admin, can complete the client's form for them."));
             }
         }
-        else if (!User.HasPermission(Permissions.RemsEngagementsManage))
+        else if (!RemsSetupAccess.CanCorrectIntake(User, rems, me))
         {
             return StatusCode(StatusCodes.Status403Forbidden, ApiResponseFactory.Forbidden(
-                "Only a REMS Admin can correct a submitted form."));
+                RemsSetupAccess.MayReview(rems, me) || !RemsRequestStatuses.IsWithAdmin(rems.Status!.Value)
+                    ? "Only the reviewer holding this request, or a COP Admin, can correct a submitted form."
+                    : RemsSetupAccess.OwnRequestReason));
         }
 
         if (payload is null)
@@ -413,16 +436,16 @@ public sealed class RemsEngagementController : ControllerBase
         // A few seconds' grace: the submission itself stamps the client row a moment after the intake date.
         if (submittedOn is { } since && client.UpdatedOnUtc > since.AddSeconds(5) && client.UpdatedById is { } editorId)
         {
-            editedBy = names.TryGetValue(editorId, out var name) ? name : "an admin";
+            editedBy = names.TryGetValue(editorId, out var name) ? name : "a reviewer";
             editedOn = client.UpdatedOnUtc;
         }
 
-        // Correcting a completed intake is the admins'; completing a form that is out is for the people on the request.
+        // Correcting a completed intake is the reviewer's or an admin's; completing a form that is out is for the people on the request.
         var canEdit = !IsFrozenForApproval(rems.Status!.Value)
+            && User.GetUserId() is { } me
             && (rems.FormSubmittedOnUtc is not null
-                ? User.HasPermission(Permissions.RemsEngagementsManage)
+                ? RemsSetupAccess.CanCorrectIntake(User, rems, me)
                 : RemsDerived.IsFormOut(rems)
-                    && User.GetUserId() is { } me
                     && RemsSetupAccess.CanCompleteIntake(User, rems, me)
                     && (User.HasPermission(Permissions.RemsEngagementsManage) || User.HasPermission(Permissions.RemsRequestsUpdate)));
 
@@ -1394,7 +1417,7 @@ public sealed class RemsEngagementController : ControllerBase
             User, rems, me, await RemsSetupAccess.CoverForWorkAsync(_delegations, rems, me, cancellationToken))
             ? null
             : StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponseFactory.Forbidden(RemsSetupAccess.WorkDeniedReason(rems)));
+                ApiResponseFactory.Forbidden(RemsSetupAccess.WorkDeniedReason(rems, me)));
     }
 
     /// <summary>

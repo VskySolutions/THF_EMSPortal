@@ -646,11 +646,12 @@ export const remsApi = {
   removeDelegate: (id) => api.delete(`/api/rems/delegations/${id}`).then(envelope),
 
   // ---- Pick up / hand back (who reviews a request) ----
-  // The calling admin claims the request.
+  // The caller claims the request for review; refused on a request they raised.
   pickUp: (id) => api.post(`/api/rems/requests/${id}/pick-up`).then(unwrap),
-  // The holding admin returns it to the queue, where it reads "Waiting for pickup" again and any admin may
-  // take it. The only way a request loses its reviewing admin.
+  // The holder returns it to the queue, where it reads "Waiting for pickup" again.
   handBack: (id) => api.post(`/api/rems/requests/${id}/hand-back`).then(unwrap),
+  // A Tenant Admin or Super Admin returns a request somebody else holds to the queue.
+  release: (id) => api.post(`/api/rems/requests/${id}/release`).then(unwrap),
 
   // Copy: a new draft for the same client with the engagement setup carried over and the tax card blank.
   copy: (id) => api.post(`/api/rems/requests/${id}/copy`).then(unwrap),

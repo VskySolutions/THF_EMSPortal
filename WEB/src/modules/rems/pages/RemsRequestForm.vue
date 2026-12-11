@@ -107,11 +107,10 @@
                it appears on a request that came back to them for rework. -->
             <q-btn
               v-if="canReturnToAdmin" unelevated no-caps color="primary" icon="o_assignment_turned_in"
-              label="Return to admin" :loading="acting" @click="returnToAdmin"
+              label="Return to reviewer" :loading="acting" @click="returnToAdmin"
             >
               <q-tooltip max-width="300px">
-                Done with the changes — hand the request back to the admin reviewing it, who is told it is
-                waiting
+                Done with the changes — hand the request back to its reviewer, who is told it is waiting
               </q-tooltip>
             </q-btn>
             <!-- Send back and Hand back are two different moves that sound like one, and they sit two buttons
@@ -131,8 +130,18 @@
               label="Hand back" :loading="acting" @click="handBack"
             >
               <q-tooltip max-width="300px">
-                Give this request up — it goes back to COP Review for any admin to pick up, and stops being
-                yours
+                Give this request up — it goes back to COP Review for somebody else to pick up, and stops
+                being yours
+              </q-tooltip>
+            </q-btn>
+            <!-- A Tenant Admin's way to free a request whose reviewer is away. -->
+            <q-btn
+              v-if="canRelease" outline no-caps color="grey-8" icon="o_lock_open"
+              label="Release" :loading="acting" @click="release"
+            >
+              <q-tooltip max-width="300px">
+                Take this request from {{ request?.assignedAdmin?.name || "its reviewer" }} and put it back in
+                COP Review for somebody else to pick up
               </q-tooltip>
             </q-btn>
           </template>
@@ -156,7 +165,7 @@
         <!-- Who it went to, on the returns that recorded a choice — the reader may be the CSE looking at
              a request the admin handed to the partner, or the other way round. -->
         <div class="text-weight-medium">
-          Sent back by {{ openSendBack.returnedBy || "an admin" }}
+          Sent back by {{ openSendBack.returnedBy || "the reviewer" }}
           <template v-if="openSendBack.returnedTo"> — for {{ openSendBack.returnedTo }} to action</template>
         </div>
         <div>{{ openSendBack.reason }}</div>
@@ -523,7 +532,7 @@ import {
   isIndividualEntityType
 } from "modules/rems/useRemsMeta";
 import { useAutoSave } from "modules/rems/useAutoSave";
-import { REMS_STATUS, REMS_REWORK_STATUSES } from "modules/rems/remsStatus";
+import { REMS_STATUS, REMS_REWORK_STATUSES, remsListOf } from "modules/rems/remsStatus";
 import { useAuthStore } from "stores/auth";
 
 import AppDetailHeader from "components/common/AppDetailHeader.vue";
@@ -554,7 +563,7 @@ const { phonesValid } = usePhoneFields();
 const { confirm } = useConfirm();
 const { has } = usePermissions();
 const auth = useAuthStore();
-const { emsFormActivity, requestStatusOption, approverRoleLabel } = useRemsMeta();
+const { emsFormActivity, requestStatusOption, approverRoleLabel, seesAllRequests } = useRemsMeta();
 const { typeOptions, load: loadTypes } = useRemsOptionSets();
 const { entityTypeOptions, load: loadEntityTypes } = useRemsEntityTypes();
 const {
@@ -683,13 +692,12 @@ const subtitle = computed(() =>
 
 const breadcrumbs = computed(() => [
   { label: "Home", icon: "o_home", to: "/" },
-  { label: cameFromReview.value ? "COP Review" : "My Requests", to: backTo.value },
+  { label: homeList.value.label, to: backTo.value },
   { label: isNew.value ? "New Request" : request.value?.remsNumber || "Request" }
 ]);
-// Which list to go back to: whichever one the user can actually work this request from.
-const cameFromReview = computed(() =>
-  !isNew.value && has(Permissions.RemsEngagementsManage) && !isInitiatorStage.value);
-const backTo = computed(() => (cameFromReview.value ? "/rems/ems-review" : "/rems/partner"));
+// Which list to go back to: the one this request is on now, which its status alone decides.
+const homeList = computed(() => remsListOf(status.value));
+const backTo = computed(() => homeList.value.to);
 
 // ---- Who may touch what, by stage ----
 const isInitiatorStage = computed(() =>
@@ -704,37 +712,29 @@ const isReworkStage = computed(() => REMS_REWORK_STATUSES.includes(status.value)
 const frozen = computed(() =>
   [REMS_STATUS.PENDING_APPROVAL, REMS_STATUS.APPROVED].includes(status.value));
 
-const isAdmin = computed(() => has(Permissions.RemsEngagementsManage));
+// An admin ROLE (Admin, Tenant Admin, Super Admin). Everybody holds the review permissions now, so the
+// role is what tells the wider reach apart.
+const isAdmin = seesAllRequests;
 // Filing a brand-new client is a right of its own; without it the client block is search-only.
 const canAddNewClient = computed(() => has(Permissions.RemsClientsCreate));
 
-// THE admin on this request, not just an admin.
+// The reviewer holding this request.
 const assignedAdminId = computed(() => request.value?.assignedAdmin?.id || null);
-// Super Admins and Tenant Admins are exempt from the whole ownership rule, so a request can be worked
-// around when the admin holding it is away.
-const isElevated = computed(() =>
-  auth.roles.includes("SuperAdmin") || auth.roles.includes("TenantAdmin"));
-const isHoldingAdmin = computed(() =>
-  isElevated.value ||
-  (isAdmin.value && !!assignedAdminId.value && assignedAdminId.value === auth.user?.userId));
-// Nobody has taken this one.
-const awaitingPickUp = computed(() =>
-  !isNew.value && status.value !== REMS_STATUS.DRAFT && !assignedAdminId.value);
+// Raised by the reader, or for them: its review is then somebody else's, whatever role they hold.
+const isOwnRequest = computed(() => isNew.value || !!request.value?.actions?.isOwnRequest);
+// The server's answer to "is the setup mine at this stage" (RemsSetupAccess.CanWork): the initiator while
+// it is with them, the reviewer holding it in review, an admin role around both — never the initiator in review.
+const canWork = computed(() => isNew.value || !!request.value?.canWork);
 
-// The client section belongs to the initiator while the request is theirs, and to the admin while it is his.
+// The client section belongs to the initiator while the request is theirs, and to its reviewer in review.
 const canEditClient = computed(() => {
   if (frozen.value) return false;
-  if (isAdminStage.value) return isHoldingAdmin.value;
+  if (isAdminStage.value) return canWork.value;
   if (isReworkStage.value) return isAdmin.value;
-  return [REMS_STATUS.DRAFT, REMS_STATUS.AWAITING_CUSTOMER].includes(status.value);
+  return isAdmin.value || isOwnRequest.value;
 });
-// The setup is what the rework IS, so it stays open to the initiator and the CSE throughout — and to an
-// admin, for the same reason the client section is (the server agrees: RemsSetupAccess.CanWork).
-const canEditSetup = computed(() => {
-  if (frozen.value) return false;
-  if (isAdminStage.value) return isHoldingAdmin.value;
-  return isInitiatorStage.value;
-});
+// The setup is what the rework IS, so it stays open to whoever the rework is with.
+const canEditSetup = computed(() => !frozen.value && (isAdminStage.value || isInitiatorStage.value) && canWork.value);
 // Whether there is anything on this page this user could change at this stage.
 const canEditAnything = computed(() => canEditClient.value || canEditSetup.value);
 
@@ -754,11 +754,12 @@ const lockedReason = computed(() => {
   if (status.value === REMS_STATUS.AWAITING_CUSTOMER && !canEditClient.value) {
     return "The intake form is with the client.";
   }
-  // The state this whole page is read-only in for a reason the reader can do something about.
-  if (isAdminStage.value && isAdmin.value && !isHoldingAdmin.value) {
-    return assignedAdminId.value
-      ? `${request.value?.assignedAdmin?.name || "Another admin"} picked this request up. Only they can work it.`
-      : "Nobody has picked this request up yet. Pick it up to work its engagement setup.";
+  // Not the reader's at this stage: the server says why. One raised by the reader that they still hold
+  // (picked up before the rule) can only be handed back.
+  if (!isNew.value && !canWork.value && request.value?.workDeniedReason) {
+    return canHandBack.value && isOwnRequest.value
+      ? `${request.value.workDeniedReason} Hand it back so somebody else can pick it up.`
+      : request.value.workDeniedReason;
   }
   return "";
 });
@@ -799,28 +800,27 @@ const copyClientFormLink = async () => {
     notify.warning("Could not copy the link. Your browser blocked clipboard access.");
   }
 };
-const canReturnToAdmin = computed(() =>
-  [REMS_STATUS.RETURNED_TO_INITIATOR, REMS_STATUS.CHANGES_REQUESTED].includes(status.value));
-// Both are moves only the admin HOLDING the request can make — returning it for rework and routing it to
-// the approvers are the two ways it leaves their desk.
-const canSendBack = computed(() => isAdminStage.value && isHoldingAdmin.value);
+const canReturnToAdmin = computed(() => isReworkStage.value && canWork.value);
+// Both are moves only the reviewer HOLDING the request can make — returning it for rework and routing it
+// to the approvers are the two ways it leaves their desk.
+const canSendBack = computed(() => isAdminStage.value && canWork.value);
 const canRouteForApproval = computed(() =>
-  isAdminStage.value && isHoldingAdmin.value && has(Permissions.RemsApprovalsSend));
+  isAdminStage.value && canWork.value && has(Permissions.RemsApprovalsSend));
 
-// Claiming the request, and giving it back.
-const canPickUp = computed(() =>
-  awaitingPickUp.value && isAdmin.value && has(Permissions.RemsRequestsAssign));
-// The holder's move alone — not an elevated reader's, who works a held request around its admin rather
-// than giving it up for them — so never on a request nobody holds, either.
+// Claiming the request — the server's answer: unclaimed, in review, and not the reader's own.
+const canPickUp = computed(() => !isNew.value && !!request.value?.actions?.canPickUp);
+// The holder's move alone, so never on a request nobody holds.
 const canHandBack = computed(() =>
   !!assignedAdminId.value && assignedAdminId.value === auth.user?.userId && has(Permissions.RemsRequestsAssign));
+// A Tenant Admin or Super Admin frees a request somebody else holds.
+const canRelease = computed(() => !isNew.value && !!request.value?.actions?.canRelease);
 
 const pickUp = async () => {
   // Asked the same way Hand back is, and for the same reason: this moves the request from everybody to one
   // person.
   const ok = await confirm({
     title: "Pick this request up",
-    message: "The request becomes yours and its engagement setup opens for you to work. No other admin " +
+    message: "The request becomes yours to review and its engagement setup opens for you to work. Nobody else " +
       "can take it while you hold it — Hand back is what returns it to the queue. Continue?",
     confirmLabel: "Pick up"
   });
@@ -842,7 +842,7 @@ const handBack = async () => {
   const ok = await confirm({
     title: "Hand back to the queue",
     message: "This puts the request back in COP Review as waiting for pickup, and its engagement setup " +
-      "goes read-only to you. Any admin can take it from there — including you. Continue?",
+      "goes read-only to you. Anybody but its initiator can take it from there. Continue?",
     confirmLabel: "Hand back"
   });
   if (!ok) return;
@@ -851,6 +851,27 @@ const handBack = async () => {
     await flushSaves();
     await remsApi.handBack(remsId.value);
     notify.success("Handed back. It is waiting for pickup again.");
+  } catch (err) {
+    notify.error(getApiErrorMessage(err));
+  } finally {
+    acting.value = false;
+    await load();
+  }
+};
+
+const release = async () => {
+  const holder = request.value?.assignedAdmin?.name || "its reviewer";
+  const ok = await confirm({
+    title: "Release to the queue",
+    message: `This takes the request from ${holder} and puts it back in COP Review as waiting for pickup. ` +
+      `${holder} is notified. Continue?`,
+    confirmLabel: "Release"
+  });
+  if (!ok) return;
+  acting.value = true;
+  try {
+    await remsApi.release(remsId.value);
+    notify.success("Released. It is waiting for pickup again.");
   } catch (err) {
     notify.error(getApiErrorMessage(err));
   } finally {
@@ -917,10 +938,12 @@ const showSubmittedPane = computed(() =>
 // CSE, the REMS Admins and the elevated roles.
 const completingIntake = computed(() => formOut.value && !!request.value?.canCompleteIntake);
 
-// Whether the client's answers are this caller's to write: an admin corrects a submission; the people on
-// the request complete a form that is out. Nobody touches a returning client's on-file answers on a draft.
+// Whether the client's answers are this caller's to write: the reviewer holding the request (or an admin
+// role) corrects a submission; the people on the request complete a form that is out. Nobody touches a
+// returning client's on-file answers on a draft.
 const canEditSubmission = computed(() =>
-  showSubmittedPane.value && !frozen.value && (hasSubmission.value ? isAdmin.value : completingIntake.value));
+  showSubmittedPane.value && !frozen.value &&
+  (hasSubmission.value ? !!request.value?.canCorrectIntake : completingIntake.value));
 
 // Whether the form has anything for this user at all: a section to edit, or a move to make. The lists
 // offer Edit / Manage on the server's twin of this answer; this is what sends a reader with neither back
@@ -928,7 +951,7 @@ const canEditSubmission = computed(() =>
 const canManage = computed(() =>
   canEditAnything.value || canEditSubmission.value || canPickUp.value || canHandBack.value ||
   canSendBack.value || canReturnToAdmin.value || canSendToClient.value || canSubmitForReview.value ||
-  canRemind.value);
+  canRemind.value || canRelease.value);
 
 // Submit for review wants what Submit to Client wants, less the email the form needs — and the client's
 // intake on file, which the server alone knows.
@@ -968,7 +991,7 @@ const submittedNote = computed(() => {
       "It is not sent again.";
   }
   const corrections = isEditing.value && canEditSubmission.value
-    ? " Corrections are recorded against the admin who makes them."
+    ? " Corrections are recorded against whoever makes them."
     : "";
   if (intakeReused.value && onFile) {
     return `The client's intake on file, carried over${onFile.remsNumber ? ` from ${onFile.remsNumber}` : ""}; ` +
@@ -1071,11 +1094,12 @@ const cseHint = computed(() => (cseOptions.value.length
 
 // ---- The Approval section ----
 // Not before the client has answered: the round is run on their intake, so until the form is in there is
-// nothing here to route or to read. From then on, reading the approver list is gated on managing
-// engagements, which the initiator does not hold — so showing them the section would render a bare 403.
+// nothing here to route or to read. From then on the approver list is its reviewer's and the admin roles';
+// everybody else on the request reads the note and the rounds.
 const ROUND_OPENED = ["PendingApproval", "Approved", "Rejected"];
 const approvalStarted = computed(() => ROUND_OPENED.includes(engagement.value?.status));
-const canManageApproval = computed(() => isAdmin.value);
+const canManageApproval = computed(() =>
+  isAdmin.value || (!!assignedAdminId.value && assignedAdminId.value === auth.user?.userId));
 // Submitted once the request has moved past the two stages that come before the client answers.
 const intakeSubmitted = computed(() =>
   !isNew.value && ![REMS_STATUS.DRAFT, REMS_STATUS.AWAITING_CUSTOMER].includes(status.value));
@@ -1090,9 +1114,11 @@ const approvalNote = computed(() => {
   if (s === "PendingApproval") return "This engagement is with its approvers. You will be notified when they decide.";
   if (s === "Approved") return "This engagement is fully approved.";
   if (s === "Rejected") {
-    return "The approvers declined and the setup is back with you. Revise it, then return the request to the admin.";
+    return "The approvers declined and the setup is back with its initiator. Once revised, it is returned to the reviewer.";
   }
-  return "The admin sends this for approval once the client's intake has been reviewed.";
+  return isOwnRequest.value
+    ? "Whoever picks this request up on COP Review sends it for approval. You raised it, so that is somebody else."
+    : "Its reviewer sends this for approval once the client's intake has been reviewed.";
 });
 
 // ---- Tabs (create / edit) ----
@@ -1203,9 +1229,9 @@ const clientRows = computed(() => [
   { label: "Industry", value: labelOf(industryOptions.value, setupForm.industry) },
   // Whose client this is. Read here rather than under the engagement setup, which is where it is asked.
   { label: "CSE", value: nameOf(cseChoices.value, setupForm.cseUserId) },
-  // Read off the request rather than a picker: nobody chooses this, an admin claims it. Blank until one
-  // does, and the badge in the header is what says the request is waiting for that.
-  { label: "Reviewing Admin", value: request.value?.assignedAdmin?.name || "Waiting for pickup" },
+  // Read off the request rather than a picker: nobody chooses this, somebody picks the request up. Empty
+  // until one does, and the badge in the header is what says the request is waiting for that.
+  { label: "Picked Up By", value: request.value?.assignedAdmin?.name || "" },
   // "Message from Partner" is not asked for any more, so this shows only on the older requests that
   // carry one — dropping the row outright would hide text somebody wrote and nothing else displays.
   {
@@ -1890,7 +1916,7 @@ const submitForReview = async () => {
   const via = onFile?.remsNumber ? ` (${onFile.remsNumber})` : "";
   const ok = await confirm({
     title: "Submit for review",
-    message: `${client}'s intake is on file${since}${via}. ${number} goes to COP Review for an admin to ` +
+    message: `${client}'s intake is on file${since}${via}. ${number} moves to COP Review for somebody else to ` +
       "pick up; no form is sent to the client. Continue?",
     confirmLabel: "Submit for review"
   });
@@ -1898,7 +1924,7 @@ const submitForReview = async () => {
   acting.value = true;
   try {
     await remsApi.submitForReview(remsId.value);
-    notify.success(`${number} is with the admins for review.`);
+    notify.success(`${number} is now on COP Review, waiting to be picked up.`);
     await load();
   } catch (err) {
     notify.error(getApiErrorMessage(err));
@@ -1951,7 +1977,7 @@ const sendBack = async (payload) => {
     const to = payload.returnTo === "cse"
       ? (request.value?.cse?.name || "the CSE")
       : (request.value?.audit?.createdBy || "the initiator");
-    notify.success(`Sent back to ${to}.`);
+    notify.success(`Sent back to ${to}. It stays on COP Review as returned.`);
     await load();
   } catch (err) {
     notify.error(getApiErrorMessage(err));
@@ -1963,20 +1989,22 @@ const sendBack = async (payload) => {
 
 const returnToAdmin = async () => {
   // Confirmed because it is the initiator's last move on the request: the setup goes read-only to them
-  // the moment it lands with the admin, and getting it back means asking for another send-back.
-  const admin = request.value?.assignedAdmin?.name || "the admin";
+  // the moment it lands with the reviewer, and getting it back means asking for another send-back.
+  const admin = request.value?.assignedAdmin?.name || "the reviewer";
+  const wasDeclined = status.value === REMS_STATUS.CHANGES_REQUESTED;
   const ok = await confirm({
-    title: "Return to admin",
+    title: "Return to reviewer",
     message: `This hands the revised engagement setup to ${admin} to confirm, and notifies them. ` +
-      "The setup is read-only to you until they act on it. Continue?",
-    confirmLabel: "Return to admin"
+      "The setup is read-only to you until they act on it." +
+      (wasDeclined ? " The request moves from Approvals back to COP Review." : "") + " Continue?",
+    confirmLabel: "Return to reviewer"
   });
   if (!ok) return;
   acting.value = true;
   try {
     await flushSaves();
     await remsApi.returnToAdmin(remsId.value);
-    notify.success("Returned to the admin for confirmation.");
+    notify.success("Returned to the reviewer for confirmation. It is on COP Review.");
     await load();
   } catch (err) {
     notify.error(getApiErrorMessage(err));

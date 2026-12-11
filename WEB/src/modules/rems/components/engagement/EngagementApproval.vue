@@ -6,13 +6,13 @@
         <template v-if="staticRouting">
           Who this engagement routes to, all at the same time: every commission recipient, the CSE, the
           Department Director, the Managing Shareholder, plus anyone
-          {{ readonly ? "the admin added" : "you add below" }}. The Department Director and the Managing
+          {{ readonly ? "its reviewer added" : "you add below" }}. The Department Director and the Managing
           Shareholder are skipped by the tax rules.<template v-if="!readonly"> Sending for approval locks the list.</template>
         </template>
         <template v-else>
           Who this engagement routes to: the Managing Shareholder, the Department Director and the CSE from
           the setup, and every commission recipient — all automatically, and none of them removable — plus
-          anyone {{ readonly ? "the admin added" : "you add below" }}.<template v-if="!readonly"> Sending for approval locks the list.</template>
+          anyone {{ readonly ? "its reviewer added" : "you add below" }}.<template v-if="!readonly"> Sending for approval locks the list.</template>
         </template>
       </div>
       <app-option-badge :option="statusMeta" class="q-pa-sm text-body2" />
@@ -63,10 +63,19 @@
           </q-item-section>
         </q-item>
       </q-list>
+      <div v-else-if="notAsked.length" class="text-validation q-pa-sm">{{ serverBlockedReason }}</div>
       <div v-else class="text-grey-6 q-pa-sm">
         No approvers yet. The automatic ones come from the firm and from the engagement itself — give
         somebody the Managing Shareholder role, name a CSE, pick a department that has a director, or add
         commission recipients. You can also add approvers above.
+      </div>
+
+      <div v-if="notAsked.length" class="row items-start no-wrap text-grey-8 text-body2 q-mt-sm">
+        <q-icon name="o_info" size="18px" class="q-mr-xs q-mt-xs" />
+        <div>
+          Not asked, because nobody approves a request they raised:
+          {{ notAsked.map((a) => `${a.user.name} (${roleOption(a.role).label})`).join(", ") }}.
+        </div>
       </div>
 
       <!-- Why the round cannot go out yet, where the button that would send it is. -->
@@ -151,6 +160,8 @@ const errorMsg = ref("");
 const staticRouting = ref(false);
 const reservedIds = ref([]);
 const serverBlockedReason = ref("");
+// Seat holders left out of the round because they raised the request.
+const notAsked = ref([]);
 
 // ---- Whether the round can actually go out ----
 // The commission splits divide ONE commission, so a set of them that comes to 90% leaves a tenth of it
@@ -191,6 +202,7 @@ const adopt = (list) => {
   staticRouting.value = !!list?.staticRouting;
   reservedIds.value = list?.reservedApproverIds || [];
   serverBlockedReason.value = list?.blockedReason || "";
+  notAsked.value = list?.notAsked || [];
 };
 
 const load = async () => {
@@ -262,7 +274,7 @@ const send = async () => {
     const list = await remsApi.sendApproval(props.engagement.id);
     adopt(list);
     emit("status-changed", list?.engagementStatus || "PendingApproval");
-    notify.success("Engagement sent for approval.");
+    notify.success("Sent for approval. The request is now on Approvals.");
   } catch (err) {
     notify.error(getApiErrorMessage(err));
   } finally {
@@ -283,7 +295,7 @@ const resubmit = async () => {
     const list = await remsApi.resubmitApproval(props.engagement.id);
     adopt(list);
     emit("status-changed", list?.engagementStatus || "PendingApproval");
-    notify.success("Engagement resubmitted for approval.");
+    notify.success("Resubmitted for approval. The request is now on Approvals.");
   } catch (err) {
     notify.error(getApiErrorMessage(err));
   } finally {

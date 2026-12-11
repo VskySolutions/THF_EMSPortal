@@ -759,7 +759,7 @@ public sealed class RemsFormController : ControllerBase
             User, rems, me, await RemsSetupAccess.CoverForWorkAsync(_delegations, rems, me, cancellationToken))
             ? null
             : StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponseFactory.Forbidden(RemsSetupAccess.WorkDeniedReason(rems)));
+                ApiResponseFactory.Forbidden(RemsSetupAccess.WorkDeniedReason(rems, me)));
     }
 
     /// <summary>The build screen for a request and the form its invite columns describe.</summary>

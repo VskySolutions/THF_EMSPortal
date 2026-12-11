@@ -202,6 +202,11 @@ public sealed class RemsApprovalController : ControllerBase
                     ApiErrorCodes.ValidationFailed, "Validation failed.", "One or more selected approvers are not active users of this tenant."));
             }
 
+            if (requested.Any(uid => RemsSetupAccess.IsInitiator(rems, uid)))
+            {
+                return ConflictResult(CodeApproverReserved, "The person who raised this request cannot be added as its approver.");
+            }
+
             // STATIC-APPROVAL-POLICY: the seats already approve; picking one of them again is refused.
             var policy = await _policy.ForTenantAsync(tenantId, cancellationToken);
             if (policy.StaticRouting && requested.Intersect(RemsStaticApprovalRoute.ReservedUserIds(rems, policy)).Any())
@@ -349,7 +354,7 @@ public sealed class RemsApprovalController : ControllerBase
             User, request, me, await RemsSetupAccess.CoverForWorkAsync(_delegations, request, me, cancellationToken))
             ? null
             : StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponseFactory.Forbidden(RemsSetupAccess.WorkDeniedReason(request)));
+                ApiResponseFactory.Forbidden(RemsSetupAccess.WorkDeniedReason(request, me)));
     }
 
     // -------------------- Approver's own tasks --------------------
@@ -489,9 +494,7 @@ public sealed class RemsApprovalController : ControllerBase
         // lookup per row would be one round trip per task. A tenant-wide row names its whole round.
         var auditNames = await _users.GetFullNamesAsync(
             tasks.SelectMany(t => new[] { t.CreatedById, t.UpdatedById, t.Request?.Client?.CSEId, t.Request?.MaconomyJobSyncedById, (Guid?)t.ApproverId }
-                    .Concat(tenantScope is null
-                        ? Array.Empty<Guid?>()
-                        : t.Request!.ApprovalTasks.Where(o => o.RoundNumber == t.RoundNumber).Select(o => (Guid?)o.ApproverId)))
+                    .Concat(t.Request!.ApprovalTasks.Where(o => o.RoundNumber == t.RoundNumber).Select(o => (Guid?)o.ApproverId)))
                 .Where(id => id.HasValue).Select(id => id!.Value),
             cancellationToken);
         string? NameOf(Guid? id) => id is { } uid && auditNames.TryGetValue(uid, out var n) ? n : null;
@@ -520,17 +523,23 @@ public sealed class RemsApprovalController : ControllerBase
             var maconomyJobSync = RemsMaconomyJobSyncViews.ForListed(
                 request, jobContext, _jobSync.IsStale(request), canManage: t.ApproverId == me || maySyncAny,
                 NameOf(request.MaconomyJobSyncedById));
-            // A tenant-wide row is the request: Decided is when its round closed, and every approver is on it.
-            var approvers = tenantScope is null ? null : round.Tasks
+            // The row is the request, with every approver on its round. Decided is the caller's own decision
+            // where the row is carried by their task, and when the round closed otherwise.
+            var isYours = t.ApproverId == me;
+            var approvers = round.Tasks
                 .OrderBy(x => DisplayRank(x.ApproverRole))
                 .ThenBy(x => x.CreatedOnUtc)
                 .Select(x => new RemsApprovalDecisionView(
                     x.Id, RemsWorkspaceMapper.UserRef(x.ApproverId, auditNames)!, x.ApproverRole.ToString(),
                     x.Status.ToString(), x.DecidedOnUtc, x.RejectionReason, IsYou: x.ApproverId == me))
                 .ToList();
+            // A declined request is reworked from this list by whoever it is with.
+            var canEdit = request.Status!.Value == RemsRequestStatuses.ChangesRequested
+                && RemsSetupAccess.CanWork(
+                    User, request, me, await RemsSetupAccess.CoverForWorkAsync(_delegations, request, me, cancellationToken));
             rows.Add(new RemsApprovalTaskRow(
                 t.Id, round.Id, round.RoundNumber, t.ApproverRole.ToString(), t.Status.ToString(),
-                round.SentOnUtc, tenantScope is null ? t.DecidedOnUtc : round.CompletedOnUtc, round.Status.ToString(),
+                round.SentOnUtc, isYours ? t.DecidedOnUtc : round.CompletedOnUtc, round.Status.ToString(),
                 request.Id, request.Id, request.RemsNumber,
                 client?.ClientName ?? string.Empty,
                 client?.Person?.Suffix,
@@ -542,16 +551,20 @@ public sealed class RemsApprovalController : ControllerBase
                 MaconomySync: maconomySync,
                 MaconomyJobSync: maconomyJobSync,
                 Approver: RemsWorkspaceMapper.UserRef(t.ApproverId, auditNames),
-                Approvers: approvers));
+                Approvers: approvers,
+                IsYours: isYours,
+                RequestStatus: request.Status!.Value,
+                CanEdit: canEdit));
         }
         return Ok(ApiResponseFactory.Paginated(rows, "REMS approval tasks retrieved.", page, limit, total));
     }
 
     /// <summary>
-    /// The tenant whose every approval task the caller may read: a Tenant Admin or Super Admin reads the
-    /// whole of their active tenant. Anyone else reads their own tasks only, and gets null.
+    /// The tenant whose every approval the caller may read: an admin role (Admin, Tenant Admin, Super Admin)
+    /// reads the whole of their active tenant. Anyone else reads the requests they are on, and gets null.
     /// </summary>
-    private Guid? InboxTenantScope() => RemsSetupAccess.IsElevated(User) ? User.GetActiveTenantId() : null;
+    private Guid? InboxTenantScope()
+        => RemsSetupAccess.IsElevated(User) || RemsSetupAccess.IsRemsAdmin(User) ? User.GetActiveTenantId() : null;
 
     /// <summary>
     /// The numbers beside the COP menu items: what is waiting on the caller in each list. Zero where
@@ -572,7 +585,8 @@ public sealed class RemsApprovalController : ControllerBase
             User.HasPermission(Permissions.RemsEngagementsManage)
                 ? await _requests.CountNeedingAdminAsync(me, cancellationToken)
                 : 0,
-            await _tasks.CountAwaitingDecisionAsync(me, InboxTenantScope(), cancellationToken));
+            // Personal for everybody, an admin role included: the number is what waits on the caller.
+            await _tasks.CountAwaitingDecisionAsync(me, null, cancellationToken));
         return Ok(ApiResponseFactory.Success(counts, "Menu counts retrieved."));
     }
 
@@ -591,10 +605,8 @@ public sealed class RemsApprovalController : ControllerBase
             return Unauthorized(ApiResponseFactory.Unauthorized("No user context."));
         }
 
-        var tenantScope = InboxTenantScope();
-        var raisedOnly = tenantScope is null && RemsSetupAccess.IsRemsAdmin(User);
         var card = await _tasks.GetDashboardAsync(
-            new RemsApprovalDashboardQuery(me, tenantScope, raisedOnly, Math.Clamp(limit, 1, 20)), cancellationToken);
+            new RemsApprovalDashboardQuery(me, InboxTenantScope(), RaisedOnly: false, Math.Clamp(limit, 1, 20)), cancellationToken);
         return Ok(ApiResponseFactory.Success(card, "Approval dashboard retrieved."));
     }
 
@@ -1108,7 +1120,7 @@ public sealed class RemsApprovalController : ControllerBase
         if (policy.StaticRouting)
         {
             var fixedRoute = RemsStaticApprovalRoute.Build(request, picked, policy);
-            return fixedRoute with { Approvers = fixedRoute.Approvers.OrderBy(a => DisplayRank(a.Role)).ToList() };
+            return WithoutInitiator(request, fixedRoute with { Approvers = fixedRoute.Approvers.OrderBy(a => DisplayRank(a.Role)).ToList() });
         }
 
         var managingShareholders = await ManagingShareholderIdsAsync(cancellationToken);
@@ -1121,7 +1133,28 @@ public sealed class RemsApprovalController : ControllerBase
             .OrderBy(a => DisplayRank(a.Role))
             .ToList();
 
-        return new RemsApprovalRoute(approvers, null);
+        return WithoutInitiator(request, new RemsApprovalRoute(approvers, null));
+    }
+
+    private const string OnlyInitiatorReason =
+        "Everyone who would approve this request raised it, and nobody approves their own request. Add another approver on the Approval tab.";
+
+    /// <summary>Nobody approves a request they raised: its initiator is left out of the route, whatever seat they hold.</summary>
+    private static RemsApprovalRoute WithoutInitiator(RemsRequest request, RemsApprovalRoute route)
+    {
+        if (route.BlockedReason is not null)
+        {
+            return route;
+        }
+
+        var notAsked = route.Approvers.Where(a => RemsSetupAccess.IsInitiator(request, a.UserId)).ToList();
+        if (notAsked.Count == 0)
+        {
+            return route;
+        }
+
+        var asked = route.Approvers.Except(notAsked).ToList();
+        return new RemsApprovalRoute(asked, asked.Count == 0 ? OnlyInitiatorReason : null, notAsked);
     }
 
     /// <summary>Where each role sits in the approver list, most senior first.</summary>
@@ -1203,25 +1236,30 @@ public sealed class RemsApprovalController : ControllerBase
         RemsRequest request, RemsApprovalRoute route, CancellationToken cancellationToken)
     {
         var approvers = route.Approvers;
-        var names = await _users.GetFullNamesAsync(approvers.Select(a => a.UserId), cancellationToken);
-        var suggestions = approvers
-            .Select(a => new RemsApproverSuggestion(
-                new RemsUserRef(a.UserId, names.TryGetValue(a.UserId, out var n) ? n : string.Empty), a.Role.ToString()))
-            .ToList();
+        var notAsked = route.NotAsked ?? Array.Empty<(Guid UserId, RemsApproverRole Role)>();
+        var names = await _users.GetFullNamesAsync(approvers.Concat(notAsked).Select(a => a.UserId), cancellationToken);
+        RemsApproverSuggestion Named((Guid UserId, RemsApproverRole Role) a)
+            => new(new RemsUserRef(a.UserId, names.TryGetValue(a.UserId, out var n) ? n : string.Empty), a.Role.ToString());
+        var suggestions = approvers.Select(Named).ToList();
 
         // Only the approvers somebody ADDED. The automatic ones — the managing shareholder, director, CSE, commission
         // recipients — are left out: the picker must not show back somebody who is on the list anyway.
         var selected = (await _requests.ListApproversAsync(request.Id, cancellationToken))
             .Select(a => a.UserId)
+            .Where(id => !RemsSetupAccess.IsInitiator(request, id))
             .ToList();
 
         // STATIC-APPROVAL-POLICY
         var policy = await _policy.ForTenantAsync(User.GetActiveTenantId(), cancellationToken);
         var reserved = policy.StaticRouting ? RemsStaticApprovalRoute.ReservedUserIds(request, policy) : Array.Empty<Guid>();
+        // The initiator is kept out of the picker too: they are never asked on their own request.
+        var notPickable = reserved
+            .Concat(new[] { request.CreatedById, request.OnBehalfOfUserId }.Where(id => id.HasValue).Select(id => id!.Value))
+            .Distinct().ToList();
 
         return new RemsApproverList(
             request.Id, RemsDerived.EngagementStatusOf(request).ToString(), suggestions, selected,
-            policy.StaticRouting, reserved, route.BlockedReason);
+            policy.StaticRouting, notPickable, route.BlockedReason, notAsked.Select(Named).ToList());
     }
 
     /// <summary>
