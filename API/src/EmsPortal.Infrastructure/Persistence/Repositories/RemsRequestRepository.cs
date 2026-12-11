@@ -288,6 +288,9 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
         const string draft = RemsRequestStatuses.Draft;
         if (options.Scope == RemsListScope.Partner)
         {
+            // My Requests is the stage before review: a request leaves it for COP Review once it is submitted.
+            const string awaiting = RemsRequestStatuses.AwaitingCustomer;
+            query = query.Where(r => r.Status!.Value == draft || r.Status!.Value == awaiting);
             return options.Ownership == RemsListOwnership.All
                 ? query
                 : query.Where(r => r.CreatedById == me || r.OnBehalfOfUserId == me);
@@ -385,7 +388,7 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
         var scoped = ApplyScope(ApplyVisibility(options), options);
         var forStatus = ApplyFieldFilters(scoped, options with { Status = null });
         var status = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var code in new[] { RemsRequestStatuses.Draft, RemsRequestStatuses.AwaitingCustomer, RemsRequestStatuses.WaitingForPickup })
+        foreach (var code in new[] { RemsRequestStatuses.Draft, RemsRequestStatuses.AwaitingCustomer })
         {
             status[code] = await forStatus.WhereStatus(code).CountAsync(cancellationToken);
         }
@@ -407,13 +410,26 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
 
     // ---- COP Review ----
 
-    // Requests past draft that have a form, with the review page's filters.
+    // COP Review is the review stage and nothing else: in review, back for confirmation, or returned to its
+    // initiator by the reviewer. An admin role reads all of it. Anybody else reads what nobody has picked up
+    // (so they can), and the requests they are on as reviewer, initiator or CSE.
+    private IQueryable<RemsRequest> ReviewQueue(Guid me, bool seesAll)
+    {
+        const string review = RemsRequestStatuses.AdminReview;
+        const string confirmation = RemsRequestStatuses.AwaitingAdminConfirmation;
+        const string returned = RemsRequestStatuses.ReturnedToInitiator;
+        var queue = Requests.Where(r => r.Status!.Value == review || r.Status!.Value == confirmation || r.Status!.Value == returned);
+        return seesAll
+            ? queue
+            : queue.Where(r =>
+                (r.AdminAssignedToId == null && r.Status!.Value != returned)
+                || r.AdminAssignedToId == me || r.CreatedById == me || r.OnBehalfOfUserId == me || r.Client!.CSEId == me);
+    }
+
+    // The review queue under the review page's filters.
     private IQueryable<RemsRequest> ReviewRequests(RemsClientFormQuery query, bool withAssignment, bool withRequestStatus, bool withFormFilters)
     {
-        const string draft = RemsRequestStatuses.Draft;
-        // A request that reused the client's intake has no invite: it reaches the queue by the intake date stamped
-        // on it when it was submitted for review.
-        var rems = Requests.Where(r => r.Status!.Value != draft && (r.InviteCode != null || r.FormSubmittedOnUtc != null));
+        var rems = ReviewQueue(query.CallerUserId, query.CallerSeesAll);
         if (withAssignment && query.Assignment == RemsClientFormAssignment.Mine)
         {
             var me = query.CallerUserId;
@@ -436,6 +452,11 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
         if (query.CseUserId is { } cseId)
         {
             rems = rems.Where(r => r.Client!.CSEId == cseId);
+        }
+        if (!string.IsNullOrWhiteSpace(query.Department))
+        {
+            var department = query.Department.Trim();
+            rems = rems.Where(r => r.Department != null && r.Department.Value == department);
         }
         if (!string.IsNullOrWhiteSpace(query.RemsNumber))
         {
@@ -493,18 +514,15 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
         };
         var forStatus = ReviewRequests(query, withAssignment: true, withRequestStatus: false, withFormFilters: true);
         var status = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var code in new[] { RemsRequestStatuses.WaitingForPickup, RemsRequestStatuses.AdminReview, RemsRequestStatuses.AwaitingAdminConfirmation })
+        foreach (var code in new[] { RemsRequestStatuses.WaitingForPickup, RemsRequestStatuses.AdminReview, RemsRequestStatuses.AwaitingAdminConfirmation, RemsRequestStatuses.ReturnedToInitiator })
         {
             status[code] = await forStatus.WhereStatus(code).CountAsync(cancellationToken);
         }
         return new RemsClientFormQuickCounts(assignment, status);
     }
 
-    public async Task<IReadOnlyList<RemsClientChoice>> ListClientFormClientsAsync(CancellationToken cancellationToken = default)
-    {
-        const string draft = RemsRequestStatuses.Draft;
-        return await ChoicesOf(Requests.Where(r => r.Status!.Value != draft && (r.InviteCode != null || r.FormSubmittedOnUtc != null)), cancellationToken);
-    }
+    public async Task<IReadOnlyList<RemsClientChoice>> ListClientFormClientsAsync(Guid callerUserId, bool callerSeesAll, CancellationToken cancellationToken = default)
+        => await ChoicesOf(ReviewQueue(callerUserId, callerSeesAll), cancellationToken);
 
     public async Task<(IReadOnlyList<RemsClientFormItem> Items, int Total)> ListClientFormsAsync(RemsClientFormQuery query, CancellationToken cancellationToken = default)
     {
@@ -519,6 +537,7 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
             .Add("submittedOnUtc", r => r.FormSubmittedOnUtc, r => r.RemsNumber)
             .Add("assignedAdmin", r => actors.Where(a => a.Id == r.AdminAssignedToId).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
             .Add("cse", r => actors.Where(a => a.Id == r.Client!.CSEId).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
+            .Add("department", r => r.Department != null ? r.Department.Label : null, r => r.RemsNumber)
             .Add("createdBy", r => actors.Where(a => a.Id == r.CreatedById).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
             .Add("updatedBy", r => actors.Where(a => a.Id == r.UpdatedById).Select(a => a.Name).FirstOrDefault(), r => r.RemsNumber)
             .Add("createdOnUtc", r => r.CreatedOnUtc)
@@ -542,6 +561,8 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
                 .Skip((query.Page - 1) * query.Limit)
                 .Take(query.Limit);
         }
+        const string returned = RemsRequestStatuses.ReturnedToInitiator;
+        var history = _dbContext.RemsStatusHistory;
         var read = await page
             .Select(r => new RemsClientFormItem(
                 r.Id,
@@ -559,7 +580,18 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
                 r.UpdatedOnUtc,
                 r.Client!.MaconomyCustomerNumber,
                 r.CopiedFrom != null ? r.CopiedFrom.RemsNumber : null,
-                r.IntakeOnFileFromRemsId != null))
+                // No form was emailed: a reused intake, or an existing Maconomy customer who is not asked for one.
+                r.IntakeOnFileFromRemsId != null
+                    || (r.Client!.MaconomyCustomerNumber != null && r.Client.IntakeSubmittedOnUtc == null && r.InviteSentOnUtc == null),
+                r.OnBehalfOfUserId,
+                // Who the open send-back went to: the latest history row names them.
+                r.Status!.Value == returned
+                    ? history.Where(h => h.REMSId == r.Id)
+                        .OrderByDescending(h => h.ChangedOnUtc)
+                        .Select(h => h.ReturnedToUserId)
+                        .FirstOrDefault()
+                    : null,
+                r.Department != null ? r.Department.Value : null))
             .ToListAsync(cancellationToken);
         var items = (order is null ? read : order.Join(read, id => id, i => i.RemsId, (_, i) => i))
             .Select(i => i.MaconomyCustomerNumber is null ? i : i with { ClientName = _maconomy.Name(i.MaconomyCustomerNumber, i.ClientName) })
@@ -806,7 +838,8 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
                 r.UpdatedById,
                 r.UpdatedOnUtc,
                 r.Client!.MaconomyCustomerNumber,
-                r.IntakeOnFileFromRemsId != null))
+                r.IntakeOnFileFromRemsId != null
+                    || (r.Client!.MaconomyCustomerNumber != null && r.Client.IntakeSubmittedOnUtc == null && r.InviteSentOnUtc == null)))
             .ToListAsync(cancellationToken);
         var items = (order is null ? read : order.Join(read, id => id, i => i.RemsId, (_, i) => i))
             .Select(i => i.MaconomyCustomerNumber is null
@@ -894,18 +927,33 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
             .ThenByDescending(e => e.CreatedOnUtc)
             .ToListAsync(cancellationToken);
 
+    // What waits on the caller on My Requests: their drafts. A request out with its client waits on the client.
     public Task<int> CountNeedingInitiatorAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         const string draft = RemsRequestStatuses.Draft;
-        const string returned = RemsRequestStatuses.ReturnedToInitiator;
-        const string declined = RemsRequestStatuses.ChangesRequested;
-        var history = _dbContext.RemsStatusHistory;
         return Requests
-            .Where(r => r.Status!.Value == draft || r.Status!.Value == returned || r.Status!.Value == declined)
+            .Where(r => r.Status!.Value == draft && (r.CreatedById == userId || r.OnBehalfOfUserId == userId))
+            .CountAsync(cancellationToken);
+    }
+
+    // What waits on the caller on COP Review: what they could pick up (never their own request), what they
+    // hold, and what a reviewer has returned to them.
+    public async Task<int> CountNeedingAdminAsync(Guid adminUserId, CancellationToken cancellationToken = default)
+    {
+        const string review = RemsRequestStatuses.AdminReview;
+        const string confirmation = RemsRequestStatuses.AwaitingAdminConfirmation;
+        const string returned = RemsRequestStatuses.ReturnedToInitiator;
+        var theirs = Requests.Where(r => r.CreatedById != adminUserId && r.OnBehalfOfUserId != adminUserId);
+        var waiting = await theirs.WhereStatus(RemsRequestStatuses.WaitingForPickup).CountAsync(cancellationToken);
+        var mine = await theirs
+            .Where(r => r.AdminAssignedToId == adminUserId && (r.Status!.Value == review || r.Status!.Value == confirmation))
+            .CountAsync(cancellationToken);
+        var history = _dbContext.RemsStatusHistory;
+        var back = await Requests
+            .Where(r => r.Status!.Value == returned)
             .Select(r => new
             {
-                Status = r.Status!.Value,
-                IsInitiator = r.CreatedById == userId || r.OnBehalfOfUserId == userId,
+                IsInitiator = r.CreatedById == adminUserId || r.OnBehalfOfUserId == adminUserId,
                 r.CreatedById,
                 // Who the open send-back went to: the latest history row names them.
                 ReturnedTo = history.Where(h => h.REMSId == r.Id)
@@ -913,24 +961,9 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
                     .Select(h => h.ReturnedToUserId)
                     .FirstOrDefault(),
             })
-            .Where(x => x.Status == returned
-                ? x.ReturnedTo == userId || (x.IsInitiator && (x.ReturnedTo == null || x.ReturnedTo == x.CreatedById))
-                : x.IsInitiator)
+            .Where(x => x.ReturnedTo == adminUserId || (x.IsInitiator && (x.ReturnedTo == null || x.ReturnedTo == x.CreatedById)))
             .CountAsync(cancellationToken);
-    }
-
-    public async Task<int> CountNeedingAdminAsync(Guid adminUserId, CancellationToken cancellationToken = default)
-    {
-        const string draft = RemsRequestStatuses.Draft;
-        const string review = RemsRequestStatuses.AdminReview;
-        const string confirmation = RemsRequestStatuses.AwaitingAdminConfirmation;
-        // The COP Review queue, as ReviewRequests reads it.
-        var queue = Requests.Where(r => r.Status!.Value != draft && (r.InviteCode != null || r.FormSubmittedOnUtc != null));
-        var waiting = await queue.WhereStatus(RemsRequestStatuses.WaitingForPickup).CountAsync(cancellationToken);
-        var mine = await queue
-            .Where(r => r.AdminAssignedToId == adminUserId && (r.Status!.Value == review || r.Status!.Value == confirmation))
-            .CountAsync(cancellationToken);
-        return waiting + mine;
+        return waiting + mine + back;
     }
 
     public async Task<IReadOnlyDictionary<Guid, (int Conversation, int Emails)>> CountRowActivityAsync(

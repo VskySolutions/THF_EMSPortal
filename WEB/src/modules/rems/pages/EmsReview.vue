@@ -93,34 +93,13 @@
         </q-td>
       </template>
 
-      <!-- Whether the client has been posted to Maconomy. Blank until a request is approved and has a
-           brand-new client to post. -->
-      <template #body-cell-maconomySync="cell">
-        <q-td :props="cell">
-          <maconomy-sync-chip
-            v-if="cell.row.maconomySyncStatus"
-            :sync="{ status: cell.row.maconomySyncStatus, customerNumber: cell.row.maconomyCustomerNumber }"
-          />
-          <template v-else>—</template>
-        </q-td>
-      </template>
-
-      <!-- Whether the approved engagement has become a Maconomy job. Blank until the request is approved. -->
-      <template #body-cell-maconomyJobSync="cell">
-        <q-td :props="cell">
-          <maconomy-sync-chip v-if="cell.row.maconomyJobSync" kind="job" number-only :sync="cell.row.maconomyJobSync" />
-          <template v-else>—</template>
-        </q-td>
-      </template>
-
-      <!-- Who holds the request. -->
+      <!-- Who picked the request up. Blank until somebody has: the Request Status column says it is waiting. -->
       <template #body-cell-assignedAdmin="cell">
         <q-td :props="cell">
           <span v-if="cell.row.assignedAdmin?.name">
             {{ cell.row.assignedAdmin.name }}
             <app-user-card-tooltip :user-id="cell.row.assignedAdmin.id" anchor="bottom middle" self="top middle" />
           </span>
-          <q-badge v-else color="amber-8">Waiting for pickup</q-badge>
         </q-td>
       </template>
 
@@ -130,21 +109,8 @@
 
       <template #body-cell-actions="cell">
         <q-td :props="cell">
-          <!-- Two pages. View reads the whole request on one page and is everybody's; Manage opens it as
-               the form, with the review moves in its header. -->
-          <q-btn
-            flat round dense color="primary" icon="o_visibility" :to="viewRoute(cell.row)"
-          >
-            <q-tooltip>View</q-tooltip>
-          </q-btn>
-          <q-btn
-            flat round dense color="primary" :icon="workAction.icon" :to="editRoute(cell.row)"
-            :disable="!!editBlocked(cell.row)"
-          >
-            <q-tooltip>{{ editBlocked(cell.row) || workAction.label }}</q-tooltip>
-          </q-btn>
-          <!-- Claiming the request: the first thing to do with one nobody holds. After View and Manage,
-               which lead the row on every list. -->
+          <!-- Claiming the request: the first thing to do with one nobody holds, so it leads the row. Never offered on a request
+               the reader raised: its review is somebody else's. -->
           <q-btn
             v-if="cell.row.canPickUp" type="a"
             flat round dense color="amber-8" icon="o_pan_tool_alt"
@@ -152,32 +118,39 @@
           >
             <q-tooltip>Pick up — take this request on, and its engagement setup becomes yours to work</q-tooltip>
           </q-btn>
-
+          <!-- Two pages. View reads the whole request on one page and is everybody's; the second opens it as
+               the form, and only for whoever's turn it is (the server says): Manage to its reviewer, Edit
+               to the person it was returned to. -->
+          <q-btn
+            flat round dense color="primary" icon="o_visibility" :to="viewRoute(cell.row)"
+          >
+            <q-tooltip>View</q-tooltip>
+          </q-btn>
+          <q-btn
+            v-if="cell.row.canManage"
+            flat round dense color="primary" :icon="workActionFor(cell.row.requestStatus).icon" :to="editRoute(cell.row)"
+          >
+            <q-tooltip>{{ workActionFor(cell.row.requestStatus).label }}</q-tooltip>
+          </q-btn>
           <!-- The undo of Pick up, on the row it was pressed on. -->
           <q-btn
             v-if="cell.row.canHandBack" type="a"
             flat round dense color="grey-8" icon="o_undo"
             :loading="handingBack === cell.row.remsId" @click.stop="handBack(cell.row)"
           >
-            <q-tooltip>Hand back — put this in the queue for another admin to pick up</q-tooltip>
+            <q-tooltip>Hand back — put this in the queue for somebody else to pick up</q-tooltip>
           </q-btn>
 
-          <!-- Sync job now: post the approved engagement to Maconomy as a job. Offered only while the job
-               sync is on and the request is approved without a job; blocked, with the reason, until the
-               client is in Maconomy and a template job resolves. -->
+          <!-- Release: a Tenant Admin's way to free a request whose reviewer is away. -->
           <q-btn
-            v-if="cell.row.maconomyJobSync?.canSyncNow || cell.row.maconomyJobSync?.blockedReason" type="a"
-            flat round dense color="primary" icon="o_work"
-            :loading="syncingJobRems === cell.row.remsId" :disable="!cell.row.maconomyJobSync?.canSyncNow || !!syncingJobRems"
-            @click.stop="syncJobNow(cell.row)"
+            v-if="cell.row.canRelease" type="a"
+            flat round dense color="grey-8" icon="o_lock_open"
+            :loading="releasing === cell.row.remsId" @click.stop="release(cell.row)"
           >
-            <q-tooltip max-width="320px">
-              {{ cell.row.maconomyJobSync?.canSyncNow ? "Sync job now — create this engagement's job in Maconomy" : cell.row.maconomyJobSync?.blockedReason }}
-            </q-tooltip>
+            <q-tooltip>Release — take this from {{ cell.row.assignedAdmin?.name || "its reviewer" }} and put it back in the queue</q-tooltip>
           </q-btn>
 
-          <!-- Copy: a new draft for the same client with the setup carried over and the tax card blank. On an
-               approved request too — a return added later starts here. -->
+          <!-- Copy: a new draft for the same client with the setup carried over and the tax card blank. -->
           <q-btn
             v-if="cell.row.canCopy" type="a"
             flat round dense color="primary" icon="o_file_copy"
@@ -223,8 +196,8 @@
           </div>
           <div>
             {{ assignment === "mine"
-              ? "Switch to All to see the requests waiting for an admin to pick them up."
-              : "A request appears here once its initiator has sent the intake form to their client, or submitted it for review on an intake already on file." }}
+              ? "Switch to All to see the requests waiting to be picked up."
+              : "A request is here from the moment it is submitted for review until it is routed for approval. Before that it is on My Requests; after, on Approvals." }}
           </div>
         </div>
       </template>
@@ -258,7 +231,7 @@ import { useFilterMemory } from "composables/useFilterMemory";
 import { useDateFormat } from "composables/useDateFormat";
 import { useAuditColumns } from "composables/useAuditColumns";
 import { useRemsMeta, REMS_SEAT_ROLES, REMS_STATUS_WAITING_FOR_PICKUP } from "modules/rems/useRemsMeta";
-import { REMS_STATUS } from "modules/rems/remsStatus";
+import { REMS_STATUS, remsListStatuses } from "modules/rems/remsStatus";
 
 import AppListHeader from "components/common/AppListHeader.vue";
 import AppOptionBadge from "components/common/AppOptionBadge.vue";
@@ -274,9 +247,6 @@ import ConversationDialog from "modules/rems/components/ConversationDialog.vue";
 import RowCountBadge from "modules/rems/components/RowCountBadge.vue";
 import { useRemsRowCounts } from "modules/rems/useRemsRowCounts";
 import EmailLogDialog from "modules/rems/components/EmailLogDialog.vue";
-import MaconomySyncChip from "modules/rems/components/MaconomySyncChip.vue";
-import { maconomySyncLabel, maconomyJobSyncLabel } from "modules/rems/maconomySync";
-import { useMaconomyJobSync } from "modules/rems/useMaconomyJobSync";
 
 const notify = useNotify();
 const siteName = useSiteName();
@@ -287,7 +257,7 @@ const fmt = useDateFormat();
 const auditColumns = useAuditColumns();
 const { has } = usePermissions();
 const {
-  requestStatusOption, submissionStateOption, statusFilterOptions, engagementOwnerDenial, workAction
+  requestStatusOption, submissionStateOption, statusFilterOptions, workActionFor, departmentLabel, departmentOptions
 } = useRemsMeta();
 
 // The "COP State" column is a boolean on the row.
@@ -299,8 +269,8 @@ const submittedFilterOptions = computed(() => [
 
 const canReadEmailLog = computed(() => has(Permissions.RemsEmailLogRead));
 
-// The two people columns filter on the same lists the request form picks from: the admins, and whoever
-// holds the CSE role.
+// The two people columns' filters: anybody can review now, so the Picked Up By filter offers the whole firm;
+// the CSE filter, whoever holds the CSE role.
 const adminFilterOptions = ref([]);
 const cseFilterOptions = ref([]);
 // The Client filter offers the clients on the queue — any of them at once.
@@ -308,10 +278,12 @@ const clientFilterOptions = ref([]);
 const toOptions = (rows) => (rows || []).map((a) => ({ label: a.name, value: a.id }));
 onMounted(async () => {
   try {
-    const [admins, cses, clients] = await Promise.all([
-      remsApi.admins(), remsApi.admins(REMS_SEAT_ROLES.CSE), remsApi.clientFormClients()
+    const [staff, admins, cses, clients] = await Promise.all([
+      remsApi.staff(), remsApi.admins(), remsApi.admins(REMS_SEAT_ROLES.CSE), remsApi.clientFormClients()
     ]);
-    adminFilterOptions.value = toOptions(admins);
+    // The staff list leaves the Tenant Admins and Super Admins out; the admin list puts back the ones it knows.
+    const everyone = [...(staff || []), ...(admins || []).filter((a) => !(staff || []).some((s) => s.id === a.id))];
+    adminFilterOptions.value = toOptions(everyone).sort((a, b) => a.label.localeCompare(b.label));
     cseFilterOptions.value = toOptions(cses);
     clientFilterOptions.value = toOptions(clients);
   } catch {
@@ -323,13 +295,9 @@ onMounted(async () => {
 // `requestStatus`, because the row is about the client's form and the request's status is context on it.
 const statusRow = (row) => ({ status: row?.requestStatus, assignedAdmin: row?.assignedAdmin });
 
-// Why the row's way into the request is shut, or null when it is open.
-// Frozen first: once a round is open, or approved, nobody works the request — not even its holder.
-const editBlocked = (row) => {
-  if (row?.requestStatus === REMS_STATUS.PENDING_APPROVAL) return "With the approvers — read-only until they decide";
-  if (row?.requestStatus === REMS_STATUS.APPROVED) return "Approved — permanently read-only";
-  return engagementOwnerDenial(row);
-};
+// The three stages this list holds, plus the pickup reading of the first.
+const reviewStatusOptions = computed(() => statusFilterOptions.value.filter((o) =>
+  o.value === REMS_STATUS_WAITING_FOR_PICKUP || remsListStatuses("review").includes(o.value)));
 
 // The REMS number is covered by the quick search, so it gets no duplicate filter box; the client is a
 // dropdown of the clients on the queue, and every date column filters as a From/To range.
@@ -337,16 +305,13 @@ const columns = computed(() => [
   { name: "remsNumber", label: "Request ID", field: "remsNumber", align: "left", sortable: true, default: true },
   { name: "clientName", label: "Client", field: "clientName", align: "left", sortable: true, default: true, filterOptions: clientFilterOptions.value, filterMultiple: true },
   { name: "submitted", label: "COP State", field: "submitted", align: "left", sortable: true, default: true, filterOptions: submittedFilterOptions.value },
-  // On by default now. It is where a row says "Waiting for pickup", which is the one thing an admin
-  // opening this list is looking for.
-  { name: "requestStatus", label: "Request Status", field: "requestStatus", align: "left", sortable: true, default: true, filterOptions: statusFilterOptions.value },
+  // Where a row says "Waiting for pickup", which is the one thing a reviewer opening this list looks for.
+  { name: "requestStatus", label: "Request Status", field: "requestStatus", align: "left", sortable: true, default: true, filterOptions: reviewStatusOptions.value },
   { name: "submittedOnUtc", label: "Received On", field: "submittedOnUtc", align: "left", sortable: true, default: true, filterType: "dateRange" },
-  // The cell renders the pickup badge when nobody holds it, so the field only has to feed sorting/export.
-  { name: "assignedAdmin", label: "Assigned Admin", field: (r) => r.assignedAdmin?.name || "Waiting for pickup", align: "left", sortable: true, default: true, filterOptions: adminFilterOptions.value },
+  { name: "assignedAdmin", label: "Picked Up By", field: (r) => r.assignedAdmin?.name || "", align: "left", sortable: true, default: true, filterOptions: adminFilterOptions.value },
   { name: "cse", label: "CSE", field: (r) => r.cse?.name || "—", userId: (r) => r.cse?.id, align: "left", sortable: true, default: true, filterOptions: cseFilterOptions.value },
-  { name: "maconomySync", label: "Maconomy Client", field: (r) => r.maconomyCustomerNumber || maconomySyncLabel(r.maconomySyncStatus), align: "left", sortable: true, default: true, filterable: false },
-  // The engagement as a Maconomy job, once approved; Sync job now sits in the Actions column beside it.
-  { name: "maconomyJobSync", label: "Maconomy Engagement", field: (r) => r.maconomyJobSync?.jobNumber || maconomyJobSyncLabel(r.maconomyJobSync?.status), align: "left", sortable: false, default: true, filterable: false },
+  // Blank until the engagement setup names one.
+  { name: "department", label: "Department", field: (r) => (r.department ? departmentLabel(r.department) : "—"), align: "left", sortable: true, default: true, filterOptions: departmentOptions.value },
   ...auditColumns({ dateRanges: true }),
   { name: "actions", label: "Actions", field: "actions", align: "left" }
 ]);
@@ -374,6 +339,7 @@ const listFilters = () => {
     requestStatus: filters.requestStatus || undefined,
     assignedAdminUserId: filters.assignedAdmin || undefined,
     cseUserId: filters.cse || undefined,
+    department: filters.department || undefined,
     clientPersonIds: filters.clientName?.length ? filters.clientName : undefined,
     submittedFrom: received.from,
     submittedTo: received.to,
@@ -395,7 +361,7 @@ const refreshQuickCounts = async () => {
   }
 };
 const statusQuick = computed(() =>
-  [REMS_STATUS_WAITING_FOR_PICKUP, REMS_STATUS.ADMIN_REVIEW, REMS_STATUS.AWAITING_ADMIN_CONFIRMATION]
+  [REMS_STATUS_WAITING_FOR_PICKUP, REMS_STATUS.ADMIN_REVIEW, REMS_STATUS.AWAITING_ADMIN_CONFIRMATION, REMS_STATUS.RETURNED_TO_INITIATOR]
     .map((v) => statusFilterOptions.value.find((o) => o.value === v))
     .filter(Boolean));
 
@@ -418,13 +384,20 @@ const {
 // How many messages and emails sit behind each row's icons: one read per page.
 const { sync: syncCounts, conversationCount, emailCount, conversationTip, emailTip } = useRemsRowCounts();
 watch(rows, (list) => syncCounts(list.map((r) => r.remsId)));
-useFilterMemory("rems-ems-review", { assignment, requestStatus: toRef(filters, "requestStatus") });
+// Opens on what is waiting to be picked up, for a reader who has not chosen otherwise.
+useFilterMemory("rems-ems-review", { assignment, requestStatus: toRef(filters, "requestStatus") },
+  { requestStatus: REMS_STATUS_WAITING_FOR_PICKUP });
+// A status remembered from when this list held every stage past draft: it would now list nothing.
+if (filters.requestStatus && reviewStatusOptions.value.length &&
+  !reviewStatusOptions.value.some((o) => o.value === filters.requestStatus)) {
+  filters.requestStatus = null;
+}
 const reload = debounce(() => { pagination.value.page = 1; load(); }, 300);
 watch([search, filters, assignment], reload, { deep: true });
 
 // ---- The reader's own marks on these rows ----
 // A pin floats a row to the top of the page and a colour tints it, both stored against the USER — so on a
-// queue every admin shares, neither says anything to anybody else.
+// queue everybody shares, neither says anything to anybody else.
 const canMarkRows = computed(() => has(Permissions.RemsRequestsRead));
 
 const {
@@ -439,14 +412,14 @@ watch(rows, (list) => {
 });
 
 // ---- Picking a request up ----
-// The whole of the new assignment model from this list's side: nobody was named at intake, so a request
-// becomes an admin's by that admin taking it.
+// Nobody is named at intake, so a request becomes its reviewer's by that person taking it — anybody but
+// whoever raised it.
 const pickingUp = ref(null);
 const pickUp = async (row) => {
   const ok = await confirm({
     title: "Pick this request up",
-    message: `${row.remsNumber} becomes yours and its engagement setup opens for you to work. No other ` +
-      "admin can take it while you hold it — Hand back is what returns it to the queue. Continue?",
+    message: `${row.remsNumber} becomes yours to review and its engagement setup opens for you to work. Nobody ` +
+      "else can take it while you hold it — Hand back is what returns it to the queue. Continue?",
     confirmLabel: "Pick up"
   });
   if (!ok) return;
@@ -454,8 +427,8 @@ const pickUp = async (row) => {
   try {
     await remsApi.pickUp(row.remsId);
     notify.success(`${row.remsNumber} is yours. Its engagement setup is now open to you.`);
-    // Reloaded rather than patched in place: the row's status badge, its assigned admin and its Edit
-    // action all turn on the assignment, and another admin may have taken something else meanwhile.
+    // Reloaded rather than patched in place: the row's status badge, its reviewer and its actions all
+    // turn on the assignment, and somebody may have taken something else meanwhile.
     await load();
   } catch (err) {
     // Most often "somebody else got there first", which the server words for us.
@@ -474,7 +447,7 @@ const handBack = async (row) => {
   const ok = await confirm({
     title: "Hand back to the queue",
     message: `${row.remsNumber} goes back to COP Review as waiting for pickup, and its engagement setup ` +
-      "goes read-only to you. Any admin can take it from there — including you. Continue?",
+      "goes read-only to you. Anybody but its initiator can take it from there — including you. Continue?",
     confirmLabel: "Hand back"
   });
   if (!ok) return;
@@ -486,8 +459,32 @@ const handBack = async (row) => {
     notify.error(getApiErrorMessage(err));
   } finally {
     handingBack.value = null;
-    // Reloaded either way: the row's status badge, its assigned admin and its actions all turn on the
+    // Reloaded either way: the row's status badge, its reviewer and its actions all turn on the
     // assignment, and a failure most often means somebody else has already changed it.
+    await load();
+  }
+};
+
+// ---- Releasing somebody else's ----
+// A Tenant Admin or Super Admin frees a request whose reviewer is away; the reviewer is told.
+const releasing = ref(null);
+const release = async (row) => {
+  const holder = row.assignedAdmin?.name || "its reviewer";
+  const ok = await confirm({
+    title: "Release to the queue",
+    message: `${row.remsNumber} is taken from ${holder} and goes back to waiting for pickup. ` +
+      `${holder} is notified. Continue?`,
+    confirmLabel: "Release"
+  });
+  if (!ok) return;
+  releasing.value = row.remsId;
+  try {
+    await remsApi.release(row.remsId);
+    notify.success(`${row.remsNumber} is waiting for pickup again.`);
+  } catch (err) {
+    notify.error(getApiErrorMessage(err));
+  } finally {
+    releasing.value = null;
     await load();
   }
 };
@@ -547,6 +544,4 @@ const openEmailLog = (row) => {
 
 const rowLabel = (row) => [row.remsNumber, row.clientName].filter(Boolean).join(" — ");
 
-// Sync job now: the engagement posted to Maconomy as a job, with a confirmation naming what is sent.
-const { syncingJobRems, syncJobNow } = useMaconomyJobSync({ afterwards: () => load() });
 </script>

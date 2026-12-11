@@ -71,7 +71,7 @@ public interface IRemsRequestRepository
 
     Task<(IReadOnlyList<RemsClientFormItem> Items, int Total)> ListClientFormsAsync(RemsClientFormQuery query, CancellationToken cancellationToken = default);
     Task<RemsClientFormQuickCounts> CountClientFormQuickFiltersAsync(RemsClientFormQuery query, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<RemsClientChoice>> ListClientFormClientsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RemsClientChoice>> ListClientFormClientsAsync(Guid callerUserId, bool callerSeesAll, CancellationToken cancellationToken = default);
 
     // ---- Form inbox ----
 
@@ -106,14 +106,13 @@ public interface IRemsRequestRepository
     /// counts on a list's row actions. A request with neither is left out.
     /// </summary>
     /// <summary>
-    /// The menu's My Requests number: the user's drafts, and the requests sent back to them for rework
-    /// (by an admin, to whoever the send-back named; by the approvers, to the initiator).
+    /// The menu's My Requests number: the user's own drafts.
     /// </summary>
     Task<int> CountNeedingInitiatorAsync(Guid userId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The menu's COP Review number: requests no admin has picked up, plus the ones this admin holds
-    /// that are still under review.
+    /// The menu's COP Review number: requests nobody has picked up (the caller's own left out), the ones
+    /// the caller holds in review, and the ones a reviewer has returned to them.
     /// </summary>
     Task<int> CountNeedingAdminAsync(Guid adminUserId, CancellationToken cancellationToken = default);
 

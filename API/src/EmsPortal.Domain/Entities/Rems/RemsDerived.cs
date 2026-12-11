@@ -36,6 +36,13 @@ public static class RemsDerived
     /// <summary>The request reused the client's intake instead of sending its own form.</summary>
     public static bool IsIntakeReused(RemsRequest request) => request.IntakeOnFileFromRemsId is not null;
 
+    /// <summary>
+    /// Only a brand-new client fills the intake form: an existing Maconomy customer with none on file is
+    /// not asked for one. A form this request already sent still stands.
+    /// </summary>
+    public static bool IsIntakeNotNeeded(RemsRequest request)
+        => request.Client is { IsMaconomyClient: true, IsIntakeOnFile: false } && request.InviteSentOnUtc is null;
+
     /// <summary>The engagement's state as the UI reads it, taken from the request status code.</summary>
     public static RemsEngagementStatus EngagementStatusOf(string? requestStatusCode) => requestStatusCode switch
     {

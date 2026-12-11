@@ -33,11 +33,13 @@
           outline no-caps color="primary" icon="o_replay" label="Retry all failed"
           :disable="!counts.failed" :loading="working" @click="retryFailed"
         />
+        <!-- On every tab, so it is found wherever the reader is. Off while nothing is waiting. -->
         <q-btn
-          v-if="state === 'Enqueued' || state === 'Scheduled'"
-          outline no-caps color="negative" icon="o_delete_sweep" label="Clear queue"
+          outline no-caps color="negative" icon="o_delete_sweep" label="Clear all pending jobs"
           :disable="!waiting" :loading="working" @click="clearQueue"
-        />
+        >
+          <q-tooltip v-if="!waiting">No queued or scheduled jobs to clear</q-tooltip>
+        </q-btn>
       </template>
 
       <template #body-cell-name="cell">
@@ -212,12 +214,12 @@ const retryFailed = async () => {
 
 const clearQueue = async () => {
   if (!await confirm({
-    title: "Clear the queue?",
+    title: "Clear all pending jobs?",
     message: `${waiting.value} queued and scheduled job(s) will not run: emails waiting to go out are not sent. Failed jobs are left alone.`,
-    confirmLabel: "Clear queue",
+    confirmLabel: "Clear all",
     type: "danger"
   })) return;
-  act(() => backgroundJobsApi.clearQueue().then((r) => `${r?.count ?? 0} job(s) removed from the queue.`));
+  act(() => backgroundJobsApi.clearQueue().then((r) => `${r?.count ?? 0} pending job(s) cleared.`));
 };
 
 const runNow = async (job) => {

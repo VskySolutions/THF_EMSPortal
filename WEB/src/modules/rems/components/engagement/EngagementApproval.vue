@@ -6,13 +6,13 @@
         <template v-if="staticRouting">
           Who this engagement routes to, all at the same time: every commission recipient, the CSE, the
           Department Director, the Managing Shareholder, plus anyone
-          {{ readonly ? "the admin added" : "you add below" }}. The Department Director and the Managing
+          {{ readonly ? "its reviewer added" : "you add below" }}. The Department Director and the Managing
           Shareholder are skipped by the tax rules.<template v-if="!readonly"> Sending for approval locks the list.</template>
         </template>
         <template v-else>
           Who this engagement routes to: the Managing Shareholder, the Department Director and the CSE from
           the setup, and every commission recipient — all automatically, and none of them removable — plus
-          anyone {{ readonly ? "the admin added" : "you add below" }}.<template v-if="!readonly"> Sending for approval locks the list.</template>
+          anyone {{ readonly ? "its reviewer added" : "you add below" }}.<template v-if="!readonly"> Sending for approval locks the list.</template>
         </template>
       </div>
       <app-option-badge :option="statusMeta" class="q-pa-sm text-body2" />
@@ -63,19 +63,28 @@
           </q-item-section>
         </q-item>
       </q-list>
+      <div v-else-if="notAsked.length" class="text-validation q-pa-sm">{{ serverBlockedReason }}</div>
       <div v-else class="text-grey-6 q-pa-sm">
         No approvers yet. The automatic ones come from the firm and from the engagement itself — give
         somebody the Managing Shareholder role, name a CSE, pick a department that has a director, or add
         commission recipients. You can also add approvers above.
       </div>
 
+      <div v-if="notAsked.length" class="row items-start no-wrap text-grey-8 text-body2 q-mt-sm">
+        <q-icon name="o_info" size="18px" class="q-mr-xs q-mt-xs" />
+        <div>
+          Not asked, because nobody approves a request they raised:
+          {{ notAsked.map((a) => `${a.user.name} (${roleOption(a.role).label})`).join(", ") }}.
+        </div>
+      </div>
+
       <!-- Why the round cannot go out yet, where the button that would send it is. -->
       <q-banner
-        v-if="commissionProblem && (canShowSend || canShowResubmit)" dense
+        v-if="sendProblem && (canShowSend || canShowResubmit)" dense
         class="rems-approval__warn q-mt-md rounded-borders"
       >
         <template #avatar><q-icon name="o_warning" color="orange-9" /></template>
-        {{ commissionProblem }}
+        {{ sendProblem }}
       </q-banner>
 
       <div v-if="canShowSend" class="row justify-end q-mt-md">
@@ -115,7 +124,7 @@ const props = defineProps({
   engagement: { type: Object, required: true },
   // Whether the caller holds rems.approvals.send.
   canSend: { type: Boolean, default: false },
-  // Whether marketing has been saved (the tab is only reachable then; belt-and-braces here too).
+  // Whether the engagement has a saved marketing method: the round cannot go out without one.
   marketingSaved: { type: Boolean, default: false },
   // The read-only request page: the list and where the round stands, with nothing to pick or press.
   readonly: { type: Boolean, default: false }
@@ -135,9 +144,9 @@ const statusMeta = computed(() => engagementStatusOption(status.value));
 // The rejection reason is shown to staff/CSE when the engagement carries it (AC-REMS-020.2).
 const rejectionReason = computed(() => props.engagement.rejectionReason);
 
-// The Send action only appears for a Draft engagement, when the caller may send and marketing is saved.
-const canShowSend = computed(() =>
-  !props.readonly && status.value === "Draft" && props.canSend && props.marketingSaved);
+// The Send action appears for a Draft engagement when the caller may send. What is still missing
+// disables it and is said beside it, so the button never just disappears.
+const canShowSend = computed(() => !props.readonly && status.value === "Draft" && props.canSend);
 // Resubmission is offered on a Rejected engagement to a caller holding rems.approvals.send (AC-REMS-020.3).
 const canShowResubmit = computed(() => !props.readonly && status.value === "Rejected" && props.canSend);
 
@@ -151,6 +160,8 @@ const errorMsg = ref("");
 const staticRouting = ref(false);
 const reservedIds = ref([]);
 const serverBlockedReason = ref("");
+// Seat holders left out of the round because they raised the request.
+const notAsked = ref([]);
 
 // ---- Whether the round can actually go out ----
 // The commission splits divide ONE commission, so a set of them that comes to 90% leaves a tenth of it
@@ -166,7 +177,12 @@ const commissionProblem = computed(() => {
     "to 100% before this engagement can be sent for approval.";
 });
 
+const marketingProblem = computed(() => (props.marketingSaved
+  ? ""
+  : "No marketing method is saved yet. Choose at least one on the Marketing tab and save, then send for approval."));
+
 const blockedReason = computed(() => {
+  if (marketingProblem.value) return marketingProblem.value;
   if (serverBlockedReason.value) return serverBlockedReason.value;
   if (!approvers.value.length) {
     return "There is nobody to route this to yet — name a CSE, pick a department with a director, or add " +
@@ -175,6 +191,12 @@ const blockedReason = computed(() => {
   return commissionProblem.value;
 });
 const canRoute = computed(() => !blockedReason.value);
+// The banner beside the button. An empty approver list already says why above, so it is not repeated.
+const sendProblem = computed(() => {
+  if (marketingProblem.value) return marketingProblem.value;
+  if (!approvers.value.length) return "";
+  return serverBlockedReason.value || commissionProblem.value;
+});
 
 // ---- Add approvers ----
 // Editable while the engagement is unsent; once routed, the API locks the list too.
@@ -191,6 +213,7 @@ const adopt = (list) => {
   staticRouting.value = !!list?.staticRouting;
   reservedIds.value = list?.reservedApproverIds || [];
   serverBlockedReason.value = list?.blockedReason || "";
+  notAsked.value = list?.notAsked || [];
 };
 
 const load = async () => {
@@ -262,7 +285,7 @@ const send = async () => {
     const list = await remsApi.sendApproval(props.engagement.id);
     adopt(list);
     emit("status-changed", list?.engagementStatus || "PendingApproval");
-    notify.success("Engagement sent for approval.");
+    notify.success("Sent for approval. The request is now on Approvals.");
   } catch (err) {
     notify.error(getApiErrorMessage(err));
   } finally {
@@ -283,7 +306,7 @@ const resubmit = async () => {
     const list = await remsApi.resubmitApproval(props.engagement.id);
     adopt(list);
     emit("status-changed", list?.engagementStatus || "PendingApproval");
-    notify.success("Engagement resubmitted for approval.");
+    notify.success("Resubmitted for approval. The request is now on Approvals.");
   } catch (err) {
     notify.error(getApiErrorMessage(err));
   } finally {

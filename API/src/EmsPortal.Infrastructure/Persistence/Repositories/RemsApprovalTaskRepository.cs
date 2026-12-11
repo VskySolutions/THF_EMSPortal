@@ -78,35 +78,42 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
         return (max ?? 0) + 1;
     }
 
-    // Whose inbox: the approver's latest task per request — nothing newer on the same request by round,
-    // then by id — or, for a Tenant Admin or Super Admin reading the whole tenant, every approver's task
-    // on the round each request is on now.
-    private IQueryable<RemsApprovalTask> InboxOf(Guid approverId, Guid? tenantId)
+    // The Approvals list is cut by the REQUEST's status: out for approval, declined, or approved. A request
+    // that has gone back to COP Review is on that list and no longer on this one.
+    // Whose list: every task on the round each such request is on now — the whole tenant's for an admin
+    // role, otherwise the requests the caller is on as an approver of that round, initiator, CSE or reviewer.
+    private IQueryable<RemsApprovalTask> InboxOf(Guid userId, Guid? tenantId)
     {
+        const string pending = RemsRequestStatuses.PendingApproval;
+        const string declined = RemsRequestStatuses.ChangesRequested;
+        const string approved = RemsRequestStatuses.Approved;
+        var all = Tasks;
+        var current = all.Where(t =>
+            !all.Any(other => other.REMSId == t.REMSId && other.RoundNumber > t.RoundNumber)
+            && (t.Request!.Status!.Value == pending || t.Request!.Status!.Value == declined || t.Request!.Status!.Value == approved));
         if (tenantId is { } tenant)
         {
-            var all = Tasks.Where(t => t.TenantId == tenant);
-            return all.Where(t => !all.Any(other => other.REMSId == t.REMSId && other.RoundNumber > t.RoundNumber));
+            return current.Where(t => t.TenantId == tenant);
         }
-        var mine = Tasks.Where(t => t.ApproverId == approverId);
-        return mine.Where(t => !mine.Any(other =>
-            other.REMSId == t.REMSId
-            && (other.RoundNumber > t.RoundNumber || (other.RoundNumber == t.RoundNumber && other.Id > t.Id))));
+        return current.Where(t =>
+            t.Request!.CreatedById == userId || t.Request!.OnBehalfOfUserId == userId
+            || t.Request!.AdminAssignedToId == userId || t.Request!.Client!.CSEId == userId
+            || all.Any(o => o.REMSId == t.REMSId && o.RoundNumber == t.RoundNumber && o.ApproverId == userId));
     }
 
-    // The ROWS of that inbox. The approver's own is one task per request already. The tenant-wide one is
-    // read per request too: one row per round, carried by the task updated last — so the row's audit
-    // columns name who last acted on the round, and the default order puts the latest decisions first.
-    private IQueryable<RemsApprovalTask> InboxRowsOf(Guid approverId, Guid? tenantId)
+    // The ROWS of that list: one per request, carried by one task of its round. That is the caller's own
+    // task where they hold one, so the row is their decision; otherwise the task updated last — the audit
+    // columns then name who last acted on the round.
+    private IQueryable<RemsApprovalTask> InboxRowsOf(Guid userId, Guid? tenantId)
     {
-        var tasks = InboxOf(approverId, tenantId);
-        if (tenantId is null)
-        {
-            return tasks;
-        }
-        return tasks.Where(t => !tasks.Any(other =>
-            other.REMSId == t.REMSId
-            && (other.UpdatedOnUtc > t.UpdatedOnUtc || (other.UpdatedOnUtc == t.UpdatedOnUtc && other.Id > t.Id))));
+        var tasks = InboxOf(userId, tenantId);
+        return tasks.Where(t =>
+            (t.ApproverId == userId
+                && !tasks.Any(other => other.REMSId == t.REMSId && other.ApproverId == userId && other.Id > t.Id))
+            || (!tasks.Any(other => other.REMSId == t.REMSId && other.ApproverId == userId)
+                && !tasks.Any(other =>
+                    other.REMSId == t.REMSId
+                    && (other.UpdatedOnUtc > t.UpdatedOnUtc || (other.UpdatedOnUtc == t.UpdatedOnUtc && other.Id > t.Id)))));
     }
 
     public async Task<IReadOnlyList<Guid>> ListInboxCseIdsAsync(Guid approverId, Guid? tenantId, CancellationToken cancellationToken = default)
@@ -158,20 +165,24 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
         }
         if (query.ApproverUserId is { } approverId)
         {
-            // A tenant-wide row is a request: the round it is on has to hold the approver's task.
-            tasks = query.TenantId is null
-                ? tasks.Where(t => t.ApproverId == approverId)
-                : tasks.Where(t => _dbContext.RemsApprovalTasks.Any(o =>
-                    o.REMSId == t.REMSId && o.RoundNumber == t.RoundNumber && o.ApproverId == approverId));
+            // A row is a request: the round it is on has to hold the approver's task.
+            tasks = tasks.Where(t => _dbContext.RemsApprovalTasks.Any(o =>
+                o.REMSId == t.REMSId && o.RoundNumber == t.RoundNumber && o.ApproverId == approverId));
         }
-        // A decision belongs to a task; a request row has none to filter by.
-        if (withStatus && query.Status is { } status && query.TenantId is null)
+        // The caller's own decision: only a row carried by their task has one.
+        if (withStatus && query.Status is { } status)
         {
-            tasks = tasks.Where(t => t.Status == status);
+            var me = query.ApproverId;
+            tasks = tasks.Where(t => t.ApproverId == me && t.Status == status);
         }
         if (query.CseUserId is { } cseId)
         {
             tasks = tasks.Where(x => x.Request!.Client!.CSEId == cseId);
+        }
+        if (!string.IsNullOrWhiteSpace(query.Department))
+        {
+            var department = query.Department.Trim();
+            tasks = tasks.Where(x => x.Request!.Department != null && x.Request!.Department.Value == department);
         }
         if (!string.IsNullOrWhiteSpace(query.RemsNumber))
         {
@@ -250,17 +261,25 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
         };
     }
 
-    public Task<int> CountAwaitingDecisionAsync(Guid approverId, Guid? tenantId, CancellationToken cancellationToken = default)
+    public async Task<int> CountAwaitingDecisionAsync(Guid approverId, Guid? tenantId, CancellationToken cancellationToken = default)
     {
         // Only while the request is still out for approval: a task left pending on a round that was
         // declined, or superseded, is nobody's to decide.
         const string open = RemsRequestStatuses.PendingApproval;
+        const string declined = RemsRequestStatuses.ChangesRequested;
         var rows = InboxRowsOf(approverId, tenantId).Where(t => t.Request!.Status!.Value == open);
-        if (tenantId is null)
+        if (tenantId is not null)
         {
-            rows = rows.Where(t => t.Status == RemsApprovalTaskStatus.Pending);
+            return await rows.CountAsync(cancellationToken);
         }
-        return rows.CountAsync(cancellationToken);
+        var deciding = await rows
+            .Where(t => t.ApproverId == approverId && t.Status == RemsApprovalTaskStatus.Pending)
+            .CountAsync(cancellationToken);
+        // A declined request waits on whoever raised it, and it sits on this list while it does.
+        var reworking = await _dbContext.RemsRequests
+            .Where(r => r.Status!.Value == declined && (r.CreatedById == approverId || r.OnBehalfOfUserId == approverId))
+            .CountAsync(cancellationToken);
+        return deciding + reworking;
     }
 
     public async Task<RemsApprovalTaskQuickCounts> CountInboxQuickFiltersAsync(RemsApprovalTaskQuery query, CancellationToken cancellationToken = default)
@@ -275,15 +294,13 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
         {
             round[value] = await WhereRoundStatus(forRound, value).CountAsync(cancellationToken);
         }
-        // No decision counts on the tenant-wide inbox: its rows are requests, which hold no decision of their own.
+        // The caller's own decisions: only the rows carried by their task hold one.
         var decision = new Dictionary<string, int>(StringComparer.Ordinal);
-        if (query.TenantId is null)
+        var me = query.ApproverId;
+        var forDecision = InboxTasks(query, withRoundStatus: true, withStatus: false).Where(t => t.ApproverId == me);
+        foreach (var status in new[] { RemsApprovalTaskStatus.Pending, RemsApprovalTaskStatus.Approved })
         {
-            var forDecision = InboxTasks(query, withRoundStatus: true, withStatus: false);
-            foreach (var status in new[] { RemsApprovalTaskStatus.Pending, RemsApprovalTaskStatus.Approved })
-            {
-                decision[status.ToString()] = await forDecision.Where(t => t.Status == status).CountAsync(cancellationToken);
-            }
+            decision[status.ToString()] = await forDecision.Where(t => t.Status == status).CountAsync(cancellationToken);
         }
         return new RemsApprovalTaskQuickCounts(round, decision);
     }
@@ -297,12 +314,14 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
         var withGraph = tasks
             .Include(t => t.Request).ThenInclude(r => r!.Status)
             .Include(t => t.Request).ThenInclude(r => r!.Type)
+            .Include(t => t.Request).ThenInclude(r => r!.Department)
             .Include(t => t.Request).ThenInclude(r => r!.Client).ThenInclude(c => c!.Person)
             .Include(t => t.Request).ThenInclude(r => r!.ApprovalTasks.Where(o => !o.Deleted));
         var sorts = SortMap.For(withGraph, "updatedOnUtc")
             .Add("remsNumber", t => t.Request!.RemsNumber)
             .Add("client", t => t.Request!.Client!.Person != null ? t.Request!.Client!.Person.ClientDisplayName : t.Request!.Client!.LegalName, t => t.UpdatedOnUtc)
             .Add("cse", t => actors.Where(a => a.Id == t.Request!.Client!.CSEId).Select(a => a.Name).FirstOrDefault(), t => t.UpdatedOnUtc)
+            .Add("department", t => t.Request!.Department != null ? t.Request!.Department.Label : null, t => t.UpdatedOnUtc)
             .Add(
                 "roundStatus",
                 t => all.Any(o => o.REMSId == t.REMSId && o.RoundNumber == t.RoundNumber && o.Status == RemsApprovalTaskStatus.Rejected) ? 2
@@ -344,7 +363,8 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
         var all = _dbContext.RemsApprovalTasks;
 
         // The same reading as the menu's Approvals number, so the card and the badge never disagree.
-        var mine = InboxOf(me, null).Where(t => t.Status == RemsApprovalTaskStatus.Pending && t.Request!.Status!.Value == open);
+        var mine = InboxRowsOf(me, null).Where(t =>
+            t.ApproverId == me && t.Status == RemsApprovalTaskStatus.Pending && t.Request!.Status!.Value == open);
         var mineCount = await mine.CountAsync(cancellationToken);
         var mineRows = await mine
             .OrderBy(t => t.CreatedOnUtc).ThenBy(t => t.Id)

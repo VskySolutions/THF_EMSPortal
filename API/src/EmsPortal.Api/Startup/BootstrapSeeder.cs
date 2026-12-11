@@ -107,16 +107,16 @@ public static class BootstrapSeeder
         {
             (Roles.SuperAdmin, "Full platform access.", Permissions.ForSuperAdmin()),
             (Roles.TenantAdmin, "Manage a tenant's users and configuration.", Permissions.ForTenantAdmin()),
-            // REMS operational roles (WO-122). Assigned per (user, tenant), stackable with other roles.
-            (Roles.Partner, "REMS Partner: create and manage their own requests, for new and existing clients.", Permissions.ForPartner()),
-            (Roles.Admin, "REMS Admin: full request lifecycle, COP Review, forms, engagements, approvals routing and email log, plus deciding approval tasks assigned to them (as CSE or commission recipient).", Permissions.ForAdmin()),
-            // The REMS seats.
-            (Roles.Cse, "REMS CSE: offerable as the Client Service Executive on an engagement, and as a commission recipient.", Permissions.ForSeatRole()),
-            (Roles.EngagementExecutive, "REMS Engagement Executive: offerable as the Engagement Executive on an engagement, and may raise requests for existing clients.", Permissions.ForExistingClientInitiator()),
-            (Roles.BillingManager, "REMS Billing Manager: offerable as the Billing Manager on an engagement, and may raise requests for existing clients.", Permissions.ForExistingClientInitiator()),
+            // Every role below Tenant Admin carries the same COP set, so what a person may do never depends
+            // on which of these they hold. The role still decides which pickers offer them.
+            (Roles.Partner, "COP Partner: raises, reviews and routes COP requests like every other user.", Permissions.ForCopUser()),
+            (Roles.Admin, "COP Admin: sees every COP request on every list, works other people's drafts and returned requests, and runs the COP setup and delegation.", Permissions.ForAdmin()),
+            (Roles.Cse, "COP CSE: offerable as the Client Service Executive on an engagement, and as a commission recipient.", Permissions.ForCopUser()),
+            (Roles.EngagementExecutive, "COP Engagement Executive: offerable as the Engagement Executive on an engagement.", Permissions.ForCopUser()),
+            (Roles.BillingManager, "COP Billing Manager: offerable as the Billing Manager on an engagement.", Permissions.ForCopUser()),
             // Not a seat an engagement names: its holders are on every approver list automatically.
-            (Roles.ManagingShareholder, "REMS Managing Shareholder: approves every engagement the firm routes, automatically and without being added to it.", Permissions.ForSeatRole()),
-            (Roles.Shareholder, "REMS Shareholder: a shareholder of the firm. Grants nothing and does not approve.", Permissions.ForSeatRole()),
+            (Roles.ManagingShareholder, "COP Managing Shareholder: approves every engagement the firm routes, automatically and without being added to it.", Permissions.ForCopUser()),
+            (Roles.Shareholder, "COP Shareholder: a shareholder of the firm. Does not approve.", Permissions.ForCopUser()),
         };
 
         foreach (var (name, description, permissions) in definitions)

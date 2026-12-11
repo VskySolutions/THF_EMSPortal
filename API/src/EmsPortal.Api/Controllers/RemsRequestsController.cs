@@ -420,7 +420,7 @@ public sealed class RemsRequestsController : ControllerBase
         }
 
         var privileged = IsPrivileged();
-        if (!CanAct(rems, me, privileged))
+        if (!MayEdit(rems, me, privileged))
         {
             return StatusCode(StatusCodes.Status403Forbidden,
                 ApiResponseFactory.Forbidden("Not permitted to edit this request."));
@@ -584,7 +584,7 @@ public sealed class RemsRequestsController : ControllerBase
         }
 
         var privileged = IsPrivileged();
-        if (!CanAct(rems, me, privileged))
+        if (!MayEdit(rems, me, privileged))
         {
             return StatusCode(StatusCodes.Status403Forbidden,
                 ApiResponseFactory.Forbidden("Not permitted to edit this request."));
@@ -620,7 +620,7 @@ public sealed class RemsRequestsController : ControllerBase
         }
 
         var privileged = IsPrivileged();
-        if (!CanAct(rems, me, privileged))
+        if (!MayEdit(rems, me, privileged))
         {
             return StatusCode(StatusCodes.Status403Forbidden,
                 ApiResponseFactory.Forbidden("Not permitted to edit this request."));
@@ -666,13 +666,19 @@ public sealed class RemsRequestsController : ControllerBase
             return NotFound(ApiResponseFactory.NotFound("REMS request not found."));
         }
 
-        // A draft has not been submitted to anybody yet — it is still its initiator's private working copy,
-        // and there is nothing on it for an admin to take over.
-        if (IsDraft(rems))
+        // Only what is waiting on COP Review can be taken: before that the request is its initiator's, and
+        // after it there is no review left to do.
+        if (!RemsRequestStatuses.IsWithAdmin(rems.Status!.Value))
         {
             return Conflict(ApiResponseFactory.Error(
                 ApiErrorCodes.ValidationFailed, "Cannot pick this request up.",
-                "This request is still a draft — its initiator has not sent it to the client yet."));
+                "Only a request waiting on COP Review can be picked up."));
+        }
+
+        if (!RemsSetupAccess.MayReview(rems, me))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden,
+                ApiResponseFactory.Forbidden(RemsSetupAccess.OwnRequestReason));
         }
 
         if (rems.AdminAssignedToId is { } holder && holder != me)
@@ -680,7 +686,7 @@ public sealed class RemsRequestsController : ControllerBase
             var holderNames = await _users.GetFullNamesAsync(new[] { holder }, cancellationToken);
             return Conflict(ApiResponseFactory.Error(
                 ApiErrorCodes.ValidationFailed, "Cannot pick this request up.",
-                $"{NameOf(holderNames, holder) ?? "Another admin"} picked this request up already."));
+                $"{NameOf(holderNames, holder) ?? "Somebody else"} picked this request up already."));
         }
 
         var privileged = IsPrivileged();
@@ -727,12 +733,11 @@ public sealed class RemsRequestsController : ControllerBase
             return NotFound(ApiResponseFactory.NotFound("REMS request not found."));
         }
 
-        // Yours to give back and nobody else's: an elevated caller works a held request around its admin
-        // (RemsSetupAccess.CanWork), and does not give it up for them.
+        // Yours to give back and nobody else's; a Tenant Admin or Super Admin releases one instead.
         if (rems.AdminAssignedToId is { } holder && holder != me)
         {
             return StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponseFactory.Forbidden("Only the admin holding this request can hand it back."));
+                ApiResponseFactory.Forbidden("Only the person holding this request can hand it back."));
         }
 
         var privileged = IsPrivileged();
@@ -748,6 +753,56 @@ public sealed class RemsRequestsController : ControllerBase
         var refreshed = await LoadAsync(rems.Id, cancellationToken) ?? rems;
         var detail = await BuildDetailAsync(refreshed, me, privileged, cancellationToken);
         return Ok(ApiResponseFactory.Success(detail, "REMS request handed back."));
+    }
+
+    /// <summary>
+    /// A Tenant Admin or Super Admin puts a request somebody else holds back in the queue, for a reviewer
+    /// who is away or gone. The holder is told.
+    /// </summary>
+    [HttpPost("{id:guid}/release")]
+    [RequirePermission(Permissions.RemsRequestsAssign)]
+    [ProducesResponseType<ApiResponse<RemsRequestDetail>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Release(Guid id, CancellationToken cancellationToken)
+    {
+        if (User.GetUserId() is not { } me)
+        {
+            return Unauthorized(ApiResponseFactory.Unauthorized("No user context."));
+        }
+
+        if (!RemsSetupAccess.IsElevated(User))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden,
+                ApiResponseFactory.Forbidden("Only a Tenant Admin or Super Admin can release a request somebody else holds."));
+        }
+
+        var rems = await LoadAsync(id, cancellationToken);
+        if (rems is null)
+        {
+            return NotFound(ApiResponseFactory.NotFound("REMS request not found."));
+        }
+
+        if (rems.AdminAssignedToId is { } previous)
+        {
+            rems.AdminAssignedToId = null;
+            _rems.Update(rems);
+            await _activity.WriteAsync(new CreateActivityEventDto(
+                EntityType.Rems, rems.Id, ActivityEventTypes.RemsAssigned, previous.ToString(), null), cancellationToken);
+            if (previous != me)
+            {
+                await _notifications.DispatchAsync(new CreateNotificationDto(
+                    previous,
+                    NotificationType.RemsRequestAssigned,
+                    "A request you held was released to the queue",
+                    $"{rems.RemsNumber} — {ClientNameOf(rems)}",
+                    EntityType.Rems,
+                    rems.Id), cancellationToken);
+            }
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        var refreshed = await LoadAsync(rems.Id, cancellationToken) ?? rems;
+        var detail = await BuildDetailAsync(refreshed, me, IsPrivileged(), cancellationToken);
+        return Ok(ApiResponseFactory.Success(detail, "REMS request released."));
     }
 
     // -------------------- The admin ↔ initiator rework loop --------------------
@@ -779,7 +834,14 @@ public sealed class RemsRequestsController : ControllerBase
         {
             return Conflict(ApiResponseFactory.Error(
                 ApiErrorCodes.ValidationFailed, "Cannot send back.",
-                "Only a request under admin review can be sent back to its initiator."));
+                "Only a request in review can be sent back to its initiator."));
+        }
+
+        // The reviewer's move: everybody holds the permission, so the record decides.
+        if (!RemsSetupAccess.CanWork(User, rems, me, initiatorHasCover: false))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden,
+                ApiResponseFactory.Forbidden(RemsSetupAccess.WorkDeniedReason(rems, me)));
         }
 
         // Who the admin is handing it to.
@@ -848,10 +910,11 @@ public sealed class RemsRequestsController : ControllerBase
         if (rems.Status!.Value is not (RemsRequestStatuses.ReturnedToInitiator or RemsRequestStatuses.ChangesRequested))
         {
             return Conflict(ApiResponseFactory.Error(
-                ApiErrorCodes.ValidationFailed, "Cannot return to admin.",
+                ApiErrorCodes.ValidationFailed, "Cannot return to the reviewer.",
                 "This request is not currently with its initiator for rework."));
         }
-        if (!CanAct(rems, me, IsPrivileged()))
+        // Whoever the rework is with: the initiator, an admin role, or the CSE it was handed to.
+        if (!CanAct(rems, me, IsPrivileged()) && !await CanFinishAsync(rems, me, cancellationToken))
         {
             return StatusCode(StatusCodes.Status403Forbidden,
                 ApiResponseFactory.Forbidden("Not permitted to act on this request."));
@@ -873,7 +936,7 @@ public sealed class RemsRequestsController : ControllerBase
 
         var refreshed = await LoadAsync(rems.Id, cancellationToken) ?? rems;
         var detail = await BuildDetailAsync(refreshed, me, IsPrivileged(), cancellationToken);
-        return Ok(ApiResponseFactory.Success(detail, "Revised setup returned to the admin."));
+        return Ok(ApiResponseFactory.Success(detail, "Revised setup returned to the reviewer."));
     }
 
     /// <summary>Every time this request was returned to its initiator, oldest first, with the reason given.</summary>
@@ -1081,8 +1144,8 @@ public sealed class RemsRequestsController : ControllerBase
     }
 
     /// <summary>
-    /// The hand-off to the admins for a client whose intake is already on file: no form goes out, and the
-    /// request moves straight to Admin Review reading the intake off the client. A copy, or a request whose
+    /// The hand-off to the admins for an existing client: no form goes out, and the request moves straight
+    /// to Admin Review, reading the intake off the client where one is on file. A copy, or a request whose
     /// client has the form out on another request, waits here until that intake is in.
     /// </summary>
     [HttpPost("{id:guid}/submit-for-review")]
@@ -1122,8 +1185,8 @@ public sealed class RemsRequestsController : ControllerBase
             return Refusal(CodeNotSubmittable,
                 $"Commission totals {allocated:0.##}% — the recipients on the Commission tab must add up to 100% first.");
         }
-        var (onFile, waiting) = await IntakeStandingAsync(rems, cancellationToken);
-        if (!onFile)
+        var (noForm, waiting) = await IntakeStandingAsync(rems, cancellationToken);
+        if (!noForm)
         {
             return Refusal(CodeIntakeNotOnFile, waiting ?? "This client has no intake on file. Send them the form instead.");
         }
@@ -1395,7 +1458,7 @@ public sealed class RemsRequestsController : ControllerBase
         => User.HasPermission(Permissions.RemsEngagementsManage)
             ? null
             : StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponseFactory.Forbidden("Only an admin who reviews REMS requests can pick one up."));
+                ApiResponseFactory.Forbidden("Your role does not review COP requests, so it cannot pick one up."));
 
     /// <summary>An Admin-role, Tenant Admin or Super Admin caller (sees the whole tenant; everyone else is record-scoped).</summary>
     private bool IsPrivileged() => RemsSetupAccess.IsRemsAdmin(User) || RemsSetupAccess.IsElevated(User);
@@ -1425,6 +1488,15 @@ public sealed class RemsRequestsController : ControllerBase
     /// <summary>Record-level ACT (edit): the creator or a privileged caller.</summary>
     private static bool CanAct(RemsRequest r, Guid me, bool privileged)
         => privileged || IsMine(r, me);
+
+    /// <summary>
+    /// Record-level EDIT: while a request is in review it is its reviewer's (never its initiator's), and
+    /// <see cref="CanAct"/> decides the rest of the time.
+    /// </summary>
+    private bool MayEdit(RemsRequest r, Guid me, bool privileged)
+        => RemsRequestStatuses.IsWithAdmin(r.Status?.Value)
+            ? RemsSetupAccess.CanWork(User, r, me, initiatorHasCover: false)
+            : CanAct(r, me, privileged);
 
     /// <summary>Whose draft it is to delete: its owner's, or any draft for a Tenant Admin or Super Admin. Not a REMS Admin's.</summary>
     private bool MayDelete(RemsRequest r, Guid me)
@@ -1953,20 +2025,24 @@ public sealed class RemsRequestsController : ControllerBase
     /// <summary>Which row actions this caller may perform, combining the record-level rule with the permission.</summary>
     private RemsRowActions ActionsFor(RemsRequest r, Guid me, bool privileged)
     {
-        var canAct = CanAct(r, me, privileged);
+        var canAct = MayEdit(r, me, privileged);
         return new RemsRowActions(
             CanView: true,
             // Not once it is with the approvers, or approved: the page would open every field read-only.
             CanEdit: canAct && !RemsRequestStatuses.IsFrozen(r.Status!.Value)
                 && User.HasPermission(Permissions.RemsRequestsUpdate),
             // Not gated on CanAct, unlike everything around it: picking up is precisely the move made on
-            // somebody ELSE's request, by an admin who has no standing on it yet.
+            // somebody ELSE's request, and never on your own (RemsSetupAccess.MayReview).
             CanPickUp: User.HasPermission(Permissions.RemsRequestsAssign)
-                && !IsDraft(r)
-                && r.AdminAssignedToId is null,
+                && RemsRequestStatuses.IsWithAdmin(r.Status!.Value)
+                && r.AdminAssignedToId is null
+                && RemsSetupAccess.MayReview(r, me),
             CanDelete: IsDeletable(r) && MayDelete(r, me) && User.HasPermission(Permissions.RemsRequestsDelete),
             // Copy raises a request from this one's setup: the create permission, on anything the caller may read.
-            CanCopy: User.HasPermission(Permissions.RemsRequestsCreate) && CanView(r, me, privileged));
+            CanCopy: User.HasPermission(Permissions.RemsRequestsCreate) && CanView(r, me, privileged),
+            CanRelease: RemsSetupAccess.IsElevated(User) && r.AdminAssignedToId is { } holder && holder != me,
+            IsOwnRequest: IsMine(r, me),
+            IsAdminRole: privileged);
     }
 
     private static RemsRequestRef? CopiedFromOf(RemsRequest r)
@@ -1977,13 +2053,14 @@ public sealed class RemsRequestsController : ControllerBase
         => RemsSetupAccess.CanWork(User, r, me, await RemsSetupAccess.CoverForWorkAsync(_delegations, r, me, cancellationToken));
 
     /// <summary>
-    /// Where the client's intake stands for this draft: on file, or expected without this request sending
-    /// anything — out with the client on another request, or coming with the request a copy was made from
-    /// — with the reason to wait. Neither means the form has to go out from here.
+    /// Where the client's intake stands for this draft. No form goes out when it is on file or the client
+    /// is an existing Maconomy customer; it is expected without this request sending anything when it is
+    /// out on another request or coming with a copy's source, with the reason to wait. Neither means the
+    /// form has to go out from here, which is the brand-new client's case alone.
     /// </summary>
-    private async Task<(bool OnFile, string? Waiting)> IntakeStandingAsync(RemsRequest r, CancellationToken cancellationToken)
+    private async Task<(bool NoForm, string? Waiting)> IntakeStandingAsync(RemsRequest r, CancellationToken cancellationToken)
     {
-        if (r.Client is { IsIntakeOnFile: true })
+        if (r.Client is { IsIntakeOnFile: true } || RemsDerived.IsIntakeNotNeeded(r))
         {
             return (true, null);
         }
@@ -2011,8 +2088,8 @@ public sealed class RemsRequestsController : ControllerBase
         {
             return (false, null, false);
         }
-        var (onFile, waiting) = await IntakeStandingAsync(r, cancellationToken);
-        return onFile || waiting is not null ? (true, waiting, false) : (false, null, true);
+        var (noForm, waiting) = await IntakeStandingAsync(r, cancellationToken);
+        return noForm || waiting is not null ? (true, waiting, false) : (false, null, true);
     }
 
     /// <summary>The client's intake on file, with the number of the request it came in on.</summary>
@@ -2053,7 +2130,7 @@ public sealed class RemsRequestsController : ControllerBase
             MaconomySync: SyncViewFor(r, syncEnabled, canSync),
             MaconomyJobSync: JobSyncViewFor(r, jobContext, canSync, names),
             CopiedFrom: CopiedFromOf(r),
-            IntakeReused: RemsDerived.IsIntakeReused(r),
+            IntakeReused: RemsDerived.IsIntakeReused(r) || RemsDerived.IsIntakeNotNeeded(r),
             InviteSentOnUtc: r.InviteSentOnUtc,
             Department: r.Department?.Value);
     }
@@ -2111,6 +2188,9 @@ public sealed class RemsRequestsController : ControllerBase
             && !RemsRequestStatuses.IsFrozen(rems.Status!.Value)
             && RemsSetupAccess.CanCompleteIntake(User, rems, me)
             && (User.HasPermission(Permissions.RemsEngagementsManage) || User.HasPermission(Permissions.RemsRequestsUpdate));
+        // Whether the setup is this caller's at this stage: the form reads its own locks off the answer.
+        var frozen = RemsRequestStatuses.IsFrozen(rems.Status!.Value);
+        var canWork = !frozen && await CanFinishAsync(rems, me, cancellationToken);
 
         return new RemsRequestDetail(
             rems.Id, rems.RemsNumber,
@@ -2147,7 +2227,11 @@ public sealed class RemsRequestsController : ControllerBase
             IntakeCompletedBy: NameOf(names, rems.IntakeCompletedByUserId),
             CustomerMobileCountryCode: client is { IsMaconomyClient: false } ? client.PrimaryPhoneCountryCode : null,
             IsCseLocked: client is not null
-                && RemsClientCse.IsLocked(client, rems.Id, await RemsClientCse.HoldersAsync(_users, rems.TenantId, cancellationToken)));
+                && RemsClientCse.IsLocked(client, rems.Id, await RemsClientCse.HoldersAsync(_users, rems.TenantId, cancellationToken)),
+            CanWork: canWork,
+            WorkDeniedReason: canWork || frozen ? null : RemsSetupAccess.WorkDeniedReason(rems, me),
+            CanCorrectIntake: !frozen && !RemsDerived.IsIntakeNotNeeded(rems) && RemsSetupAccess.CanCorrectIntake(User, rems, me),
+            IntakeNotNeeded: RemsDerived.IsIntakeNotNeeded(rems));
     }
 
     /// <summary>The client's intake link while the form is out with them, or null.</summary>
@@ -2175,7 +2259,7 @@ public sealed class RemsRequestsController : ControllerBase
         }
 
         var names = await _users.GetFullNamesAsync(new[] { adminUserId }, cancellationToken);
-        var adminName = NameOf(names, adminUserId) ?? "An admin";
+        var adminName = NameOf(names, adminUserId) ?? "A reviewer";
         await _notifications.DispatchAsync(new CreateNotificationDto(
             requesterId,
             NotificationType.RemsRequestPickedUp,

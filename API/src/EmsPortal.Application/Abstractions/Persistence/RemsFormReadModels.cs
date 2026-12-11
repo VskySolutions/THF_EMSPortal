@@ -55,7 +55,11 @@ public sealed record RemsClientFormQuery(
     DateTime? UpdatedFromUtc = null,
     DateTime? UpdatedToUtc = null,
     /// <summary>Part of the request's number ("COP-12"). The Request ID box at the top of the filters.</summary>
-    string? RemsNumber = null);
+    string? RemsNumber = null,
+    /// <summary>An admin role reads the whole queue; anybody else what is unclaimed and what they are on.</summary>
+    bool CallerSeesAll = false,
+    /// <summary>A REMS.Department code: the Department column's dropdown.</summary>
+    string? Department = null);
 
 /// <summary>
 /// How many requests each quick-filter button on COP Review would list: the All / Assigned-to-me pair,
@@ -121,5 +125,11 @@ public sealed record RemsClientFormItem(
     /// <summary>The number of the request this one was copied from, when it was made with Copy.</summary>
     string? CopiedFromRemsNumber = null,
     /// <summary>The request reused the client's intake on file instead of sending its own form: nothing was emailed.</summary>
-    bool IntakeReused = false);
+    bool IntakeReused = false,
+    /// <summary>The principal the request was raised for, where a delegate raised it.</summary>
+    Guid? OnBehalfOfUserId = null,
+    /// <summary>On a returned request, who the reviewer handed the rework to.</summary>
+    Guid? ReturnedToUserId = null,
+    /// <summary>The engagement's department (REMS.Department code); null until the setup names one.</summary>
+    string? Department = null);
 

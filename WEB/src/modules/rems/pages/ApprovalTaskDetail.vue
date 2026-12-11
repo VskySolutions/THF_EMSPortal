@@ -81,7 +81,7 @@
               v-model="tab" dense align="left" active-color="primary" indicator-color="primary"
               class="text-grey-7" no-caps inline-label
             >
-              <q-tab v-for="t in TABS" :key="t.name" :name="t.name" :icon="t.icon" :label="t.label" />
+              <q-tab v-for="t in tabs" :key="t.name" :name="t.name" :icon="t.icon" :label="t.label" />
             </q-tabs>
             <q-separator />
 
@@ -630,6 +630,8 @@ const tab = ref("approval");
 
 const request = computed(() => task.value?.request || {});
 const engagement = computed(() => task.value?.engagement || {});
+// An existing Maconomy customer was not asked for an intake, so the packet has no Client Form to read.
+const tabs = computed(() => TABS.filter((t) => t.name !== "clientForm" || !request.value.intakeNotNeeded));
 const client = computed(() => engagement.value.client || {});
 const round = computed(() => task.value?.round || {});
 const engagementStatus = computed(() => engagementStatusOption(engagement.value.status));
@@ -716,7 +718,7 @@ const requestRows = computed(() => {
       value: r.clientSubmissionState ? submissionStateOption(r.clientSubmissionState).label : "—",
       hint: r.clientSubmissionState ? submissionStateOption(r.clientSubmissionState).description : ""
     },
-    { label: "Assigned Admin", value: text(r.assignedAdmin?.name) },
+    { label: "Picked Up By", value: text(r.assignedAdmin?.name) },
     { label: "CSE", value: text(r.cse?.name) },
     { label: "Requested By", value: `${r.requestedBy || "—"} · ${fmt.formatDateTime(r.createdOnUtc)}` }
   ];

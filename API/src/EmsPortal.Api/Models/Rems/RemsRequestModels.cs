@@ -164,7 +164,13 @@ public sealed record RemsRowActions(
     bool CanPickUp,
     bool CanDelete,
     /// <summary>The caller may raise a new request from this one's engagement setup.</summary>
-    bool CanCopy = false);
+    bool CanCopy = false,
+    /// <summary>A Tenant Admin or Super Admin may put a request somebody else holds back in the queue.</summary>
+    bool CanRelease = false,
+    /// <summary>The caller raised this request (or had it raised for them), so its review is somebody else's.</summary>
+    bool IsOwnRequest = false,
+    /// <summary>The caller holds an admin role (Admin, Tenant Admin, Super Admin): the reach a permission no longer tells apart.</summary>
+    bool IsAdminRole = false);
 
 /// <summary>Dashboard list row for a REMS request (WO-111).</summary>
 public sealed record RemsRequestRow(
@@ -292,7 +298,15 @@ public sealed record RemsRequestDetail(
     /// <summary>The country picked for the client's phone number, ISO-2 ("CA"); null when none was.</summary>
     string? CustomerMobileCountryCode = null,
     /// <summary>This request cannot choose the CSE: Maconomy names them, or another request for the client chose them.</summary>
-    bool IsCseLocked = false);
+    bool IsCseLocked = false,
+    /// <summary>The engagement setup is this caller's to work at this stage (RemsSetupAccess.CanWork).</summary>
+    bool CanWork = false,
+    /// <summary>Why it is not, worded for the stage; null when it is, or once the request is frozen.</summary>
+    string? WorkDeniedReason = null,
+    /// <summary>This caller may correct the client's submitted intake.</summary>
+    bool CanCorrectIntake = false,
+    /// <summary>An existing Maconomy customer with no intake on file: no form is sent and there is none to show.</summary>
+    bool IntakeNotNeeded = false);
 
 /// <summary>A client's intake on file: when it was completed, on which request, and by whom if not the client.</summary>
 public sealed record RemsIntakeOnFileView(

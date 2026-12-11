@@ -136,9 +136,9 @@
           </q-btn>
           <q-btn
             v-if="cell.row.canEdit"
-            flat round dense color="primary" :icon="workAction.icon" :to="editRoute(cell.row)"
+            flat round dense color="primary" :icon="workActionFor(cell.row.requestStatus).icon" :to="editRoute(cell.row)"
           >
-            <q-tooltip>{{ workAction.label }}</q-tooltip>
+            <q-tooltip>{{ workActionFor(cell.row.requestStatus).label }}</q-tooltip>
           </q-btn>
           <!-- Every row here has a submitted form, so there is always a log to read — unlike My Requests,
                where the action waits until something has actually been sent. Except a request that reused
@@ -236,7 +236,7 @@ const fmt = useDateFormat();
 const auditColumns = useAuditColumns();
 const {
   entityTypeLabel, entityTypeOption, entityTypeOptions, requestStatusOption, statusFilterOptions,
-  relatedEntityStatusOption, relatedEntityStatusOptions, workAction
+  relatedEntityStatusOption, relatedEntityStatusOptions, workActionFor
 } = useRemsMeta();
 
 // requestStatusOption reads a REQUEST shape (`status` + `assignedAdmin`); this list calls the first field

@@ -203,7 +203,7 @@ async function save () {
   if (completing.value && !(await confirm({
     title: "Submit on the client's behalf",
     message: "This submits the intake form as the client's answers. The request moves to COP Review for an " +
-      "admin to pick up, and the client's own link reports the form as submitted. Continue?",
+      "reviewer to pick up, and the client's own link reports the form as submitted. Continue?",
     confirmLabel: "Submit for the client"
   }))) {
     return;

@@ -105,24 +105,6 @@
         </q-td>
       </template>
 
-      <!-- Whether the client has been posted to Maconomy. Blank for a request whose client is not posted:
-           an existing client, one picked from Maconomy, or a request not yet approved. -->
-      <template #body-cell-maconomySync="cell">
-        <q-td :props="cell">
-          <maconomy-sync-chip v-if="cell.row.maconomySync" :sync="cell.row.maconomySync" />
-          <template v-else>—</template>
-        </q-td>
-      </template>
-
-      <!-- Whether the approved engagement has become a Maconomy job. Blank until the request is approved;
-           read-only here, since Sync job now lives on the Approvals list and COP Review. -->
-      <template #body-cell-maconomyJobSync="cell">
-        <q-td :props="cell">
-          <maconomy-sync-chip v-if="cell.row.maconomyJobSync" kind="job" number-only :sync="cell.row.maconomyJobSync" />
-          <template v-else>—</template>
-        </q-td>
-      </template>
-
       <!-- What kind of entity the client is, as the badge Related Entities draws for the same value — the
            tenant's word for it in the tenant's colour, rather than the stored code. -->
       <template #body-cell-entityType="cell">
@@ -134,16 +116,16 @@
 
       <template #body-cell-actions="cell">
         <q-td :props="cell">
-          <!-- Two pages. View reads the whole request on one page and is everybody's; the other opens it as
-               the form, with every move in its header — Edit to the initiator, Manage to an admin. -->
+          <!-- Two pages. View reads the whole request on one page and is everybody's; Edit opens it as the
+               form, for whoever may work it at this stage. -->
           <q-btn flat round dense color="primary" icon="o_visibility" :to="viewRoute(cell.row)">
             <q-tooltip>View</q-tooltip>
           </q-btn>
           <q-btn
             v-if="cell.row.actions?.canEdit"
-            flat round dense color="primary" :icon="workAction.icon" :to="editRoute(cell.row)"
+            flat round dense color="primary" :icon="workActionFor(cell.row.status).icon" :to="editRoute(cell.row)"
           >
-            <q-tooltip>{{ workAction.label }}</q-tooltip>
+            <q-tooltip>{{ workActionFor(cell.row.status).label }}</q-tooltip>
           </q-btn>
           <!-- Copy: a new draft for the same client with the setup carried over and the tax card blank. -->
           <q-btn
@@ -196,8 +178,13 @@
           <div class="text-subtitle1 q-mb-xs">No {{ siteName }} requests yet</div>
           <div class="q-mb-md">
             {{ isRemsAdmin && ownership === "mine"
-              ? "Create your first request, or switch to All to see everybody else's."
-              : "Create your first request to start onboarding a client." }}
+              ? "Create a request, or switch to All to see everybody else's."
+              : "Create a request to start onboarding a client." }}
+          </div>
+          <!-- Where the rest went: a request leaves this list the moment it is submitted for review. -->
+          <div class="q-mb-md text-caption">
+            This list holds drafts and requests out with their client. Submitted requests are on COP Review,
+            and routed ones on Approvals.
           </div>
           <q-btn v-if="canCreate" unelevated no-caps color="primary" icon="o_add" :label="`New ${siteName} Request`" @click="openCreate" />
         </div>
@@ -240,15 +227,13 @@ import { useDeletedRecords } from "composables/useDeletedRecords";
 import { useDateFormat } from "composables/useDateFormat";
 import { useAuditColumns } from "composables/useAuditColumns";
 import { useRowPersonalisation, MAX_PINS_PER_TYPE } from "composables/uf/useRowPersonalisation";
-import { useRemsMeta, REMS_SEAT_ROLES, REMS_STATUS_WAITING_FOR_PICKUP } from "modules/rems/useRemsMeta";
-import { REMS_STATUS } from "modules/rems/remsStatus";
+import { useRemsMeta, REMS_SEAT_ROLES } from "modules/rems/useRemsMeta";
+import { REMS_STATUS, remsListStatuses } from "modules/rems/remsStatus";
 
 import AppListHeader from "components/common/AppListHeader.vue";
 import AppOptionBadge from "components/common/AppOptionBadge.vue";
 import AppNameWithSuffix from "components/common/AppNameWithSuffix.vue";
 import ActingAsBanner from "modules/rems/components/ActingAsBanner.vue";
-import MaconomySyncChip from "modules/rems/components/MaconomySyncChip.vue";
-import { maconomySyncLabel, maconomyJobSyncLabel } from "modules/rems/maconomySync";
 import AppFilterDrawer from "components/common/AppFilterDrawer.vue";
 import AppColumnFilters from "components/common/AppColumnFilters.vue";
 import AppTextField from "components/common/AppTextField.vue";
@@ -278,8 +263,12 @@ const auditColumns = useAuditColumns();
 const {
   typeLabel, typeHint, requestStatusOption, formStatusOption, submissionStateLabel, emsFormActivity,
   entityTypeLabel, entityTypeOption, entityTypeOptions, statusFilterOptions, formStateFilterOptions,
-  submissionStateFilterOptions, typeOptions, workAction, departmentLabel, departmentOptions
+  submissionStateFilterOptions, typeOptions, workActionFor, departmentLabel, departmentOptions
 } = useRemsMeta();
+
+// The only two stages this list holds; everything later is on COP Review or Approvals.
+const myStatusOptions = computed(() =>
+  statusFilterOptions.value.filter((o) => remsListStatuses("my").includes(o.value)));
 
 const canCreate = computed(() => has(Permissions.RemsRequestsCreate));
 const canReadEmailLog = computed(() => has(Permissions.RemsEmailLogRead));
@@ -295,7 +284,7 @@ const OWNERSHIP_FILTERS = [
 ];
 const ownership = ref("mine");
 
-// The Assigned Admin filter needs the admin list, so it is offered only to callers who may read it —
+// The Picked Up By filter needs the admin list, so it is offered only to callers who may read it —
 // which is the same right as reading requests.
 const canSeeAdmins = computed(() => has(Permissions.RemsRequestsRead));
 const adminFilterOptions = ref([]);
@@ -328,19 +317,17 @@ const columns = computed(() => [
   { name: "remsNumber", label: "Request ID", field: "remsNumber", align: "left", sortable: true, default: true },
   { name: "type", label: "Type", field: "type", align: "left", sortable: true, default: true, filterOptions: typeOptions.value },
   { name: "clientName", label: "Client", field: "clientName", align: "left", sortable: true, default: true, filterOptions: clientFilterOptions.value, filterMultiple: true },
-  { name: "status", label: "Status", field: "status", align: "left", sortable: true, default: true, filterOptions: statusFilterOptions.value },
-  // Only offered to callers who may read the admin list; without it the picker would be empty, which
-  // reads as "nobody is assigned" rather than "you cannot see who is".
+  { name: "status", label: "Status", field: "status", align: "left", sortable: true, default: true, filterOptions: myStatusOptions.value },
+  // Off by default: nothing here has reached review, so only a request sent back out to its client by a
+  // reviewer names one.
   {
     name: "assignedAdmin",
-    label: "Assigned Admin",
-    // Says which of the two silences an empty cell is: nobody has taken the request yet, versus there
-    // being no admin stage in sight because it is still with its initiator or the client.
-    field: (r) => r.assignedAdmin?.name || (r.status === REMS_STATUS.ADMIN_REVIEW ? "Waiting for pickup" : "—"),
+    label: "Picked Up By",
+    field: (r) => r.assignedAdmin?.name || "",
     userId: (r) => r.assignedAdmin?.id,
     align: "left",
     sortable: true,
-    default: true,
+    default: false,
     ...(canSeeAdmins.value ? { filterOptions: adminFilterOptions.value } : { filterable: false })
   },
   // On by default. The CSE is who to ask about a request, and every list that shows a request now says
@@ -357,9 +344,7 @@ const columns = computed(() => [
   },
   // Blank until the engagement setup names one.
   { name: "department", label: "Department", field: (r) => (r.department ? departmentLabel(r.department) : "—"), align: "left", sortable: true, default: true, filterOptions: departmentOptions.value },
-  { name: "emsFormState", label: "COP State", field: "emsFormState", align: "left", sortable: true, default: true, filterOptions: formStateFilterOptions.value },
-  { name: "maconomySync", label: "Maconomy Client", field: (r) => maconomySyncLabel(r.maconomySync?.status), align: "left", sortable: true, default: true, filterable: false },
-  { name: "maconomyJobSync", label: "Maconomy Engagement", field: (r) => r.maconomyJobSync?.jobNumber || maconomyJobSyncLabel(r.maconomyJobSync?.status), align: "left", sortable: false, default: true, filterable: false },
+  { name: "emsFormState", label: "COP State", field: "emsFormState", align: "left", sortable: true, default: false, filterOptions: formStateFilterOptions.value },
   // Off by default, but every field the row carries is offered in the Columns menu rather than being
   // unreachable.
   { name: "customerEmail", label: "Client Email", field: (r) => r.customerEmail || "—", align: "left", sortable: true, default: false, filterable: false },
@@ -419,7 +404,7 @@ const refreshQuickCounts = async () => {
 };
 const pickOptions = (options, values) => values.map((v) => options.find((o) => o.value === v)).filter(Boolean);
 const statusQuick = computed(() => pickOptions(
-  statusFilterOptions.value, [REMS_STATUS.DRAFT, REMS_STATUS.AWAITING_CUSTOMER, REMS_STATUS_WAITING_FOR_PICKUP]));
+  statusFilterOptions.value, [REMS_STATUS.DRAFT, REMS_STATUS.AWAITING_CUSTOMER]));
 const emsQuick = computed(() => pickOptions(formStateFilterOptions.value, ["Sent", "Submitted"]));
 
 const { rows, loading, totalRecords, search, filterOpen, pagination, load, onRequest } = useListTable({
@@ -448,6 +433,11 @@ useFilterMemory("rems-partner", {
 // A dashboard card's link names the view it counted, so it wins over what was remembered.
 if ("status" in route.query) {
   filters.status = route.query.status || null;
+} else if (filters.status && !remsListStatuses("my").includes(filters.status)) {
+  // A status remembered from when this list held every stage: it would now list nothing.
+  filters.status = REMS_STATUS.DRAFT;
+}
+if ("status" in route.query) {
   filters.emsFormState = null;
   if (["mine", "all"].includes(route.query.ownership)) ownership.value = route.query.ownership;
 }

@@ -21,7 +21,9 @@ public sealed record RemsApproverList(
     // STATIC-APPROVAL-POLICY: whether the fixed rules apply, who the seats reserve, and why it cannot go yet.
     bool StaticRouting = false,
     IReadOnlyList<Guid>? ReservedApproverIds = null,
-    string? BlockedReason = null);
+    string? BlockedReason = null,
+    // Who holds a seat but is not asked, because they raised the request.
+    IReadOnlyList<RemsApproverSuggestion>? NotAsked = null);
 
 /// <summary>STATIC-APPROVAL-POLICY. The fixed rules as they resolve in this tenant.</summary>
 public sealed record RemsApprovalPolicyView(
@@ -87,10 +89,20 @@ public sealed record RemsApprovalTaskRow(
     /// </summary>
     RemsUserRef? Approver = null,
     /// <summary>
-    /// Every approver on the row's round and where they stand — the tenant-wide inbox only, where a row
-    /// is a request rather than one approver's task. Null on an approver's own inbox.
+    /// Every approver on the row's round and where they stand.
     /// </summary>
-    IReadOnlyList<RemsApprovalDecisionView>? Approvers = null);
+    IReadOnlyList<RemsApprovalDecisionView>? Approvers = null,
+    /// <summary>
+    /// The row is carried by the caller's own task, so <see cref="Status"/> is their decision and the task
+    /// is theirs to open. False where they are on the request as its initiator, CSE or reviewer only.
+    /// </summary>
+    bool IsYours = false,
+    /// <summary>The request's own status: out for approval, declined (changes requested) or approved.</summary>
+    string? RequestStatus = null,
+    /// <summary>The request was declined and its rework is this caller's: the row opens the form.</summary>
+    bool CanEdit = false,
+    /// <summary>The engagement's department (REMS.Department code); null until the setup names one.</summary>
+    string? Department = null);
 
 /// <summary>A checklist line on an approval task.</summary>
 public sealed record RemsChecklistItemView(Guid Id, int DisplayOrder, string Label, bool IsCompleted, DateTime? CompletedOnUtc);
@@ -148,7 +160,9 @@ public sealed record RemsApprovalRequestView(
     RemsUserRef? Cse,
     string? RequestedBy,
     DateTime CreatedOnUtc,
-    IReadOnlyList<RemsFileRef> Files);
+    IReadOnlyList<RemsFileRef> Files,
+    /// <summary>An existing Maconomy customer who was not asked for an intake: the packet has no client form.</summary>
+    bool IntakeNotNeeded = false);
 
 /// <summary>The engagement under review, mirroring the workspace's Setup / Marketing / Commission tabs.</summary>
 public sealed record RemsApprovalEngagementView(
