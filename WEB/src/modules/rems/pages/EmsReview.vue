@@ -118,9 +118,8 @@
           >
             <q-tooltip>Pick up — take this request on, and its engagement setup becomes yours to work</q-tooltip>
           </q-btn>
-          <!-- Two pages. View reads the whole request on one page and is everybody's; the second opens it as
-               the form, and only for whoever's turn it is (the server says): Manage to its reviewer, Edit
-               to the person it was returned to. -->
+          <!-- View reads the whole request and is everybody's; the second opens the form for whoever's turn it
+               is: Manage to its reviewer, Edit to the person it was returned to. -->
           <q-btn
             flat round dense color="primary" icon="o_visibility" :to="viewRoute(cell.row)"
           >
@@ -158,9 +157,8 @@
           >
             <q-tooltip>Copy — a new request for the same client with this engagement setup carried over</q-tooltip>
           </q-btn>
-          <!-- What the client has been emailed about this request and what came back, plus the reminder for
-               one who still has not answered. Not on a request that reused the client's intake on file:
-               nothing was sent. -->
+          <!-- What the client has been emailed and what came back, plus the reminder. Not on a request that
+               reused the client's intake on file: nothing was sent. -->
           <q-btn
             v-if="canReadEmailLog && !cell.row.intakeReused" type="a"
             flat round dense color="primary" icon="o_mark_email_read" @click.stop="openEmailLog(cell.row)"
@@ -269,8 +267,8 @@ const submittedFilterOptions = computed(() => [
 
 const canReadEmailLog = computed(() => has(Permissions.RemsEmailLogRead));
 
-// The two people columns' filters: anybody can review now, so the Picked Up By filter offers the whole firm;
-// the CSE filter, whoever holds the CSE role.
+// The two people columns' filters: anybody can review, so Picked Up By offers the whole firm; the CSE
+// filter, whoever holds the CSE role.
 const adminFilterOptions = ref([]);
 const cseFilterOptions = ref([]);
 // The Client filter offers the clients on the queue — any of them at once.
@@ -387,7 +385,7 @@ watch(rows, (list) => syncCounts(list.map((r) => r.remsId)));
 // Opens on what is waiting to be picked up, for a reader who has not chosen otherwise.
 useFilterMemory("rems-ems-review", { assignment, requestStatus: toRef(filters, "requestStatus") },
   { requestStatus: REMS_STATUS_WAITING_FOR_PICKUP });
-// A status remembered from when this list held every stage past draft: it would now list nothing.
+// A remembered status this list does not hold would list nothing.
 if (filters.requestStatus && reviewStatusOptions.value.length &&
   !reviewStatusOptions.value.some((o) => o.value === filters.requestStatus)) {
   filters.requestStatus = null;
@@ -396,8 +394,7 @@ const reload = debounce(() => { pagination.value.page = 1; load(); }, 300);
 watch([search, filters, assignment], reload, { deep: true });
 
 // ---- The reader's own marks on these rows ----
-// A pin floats a row to the top of the page and a colour tints it, both stored against the USER — so on a
-// queue everybody shares, neither says anything to anybody else.
+// A pin floats a row to the top and a colour tints it; both are stored per user and nobody else sees them.
 const canMarkRows = computed(() => has(Permissions.RemsRequestsRead));
 
 const {
@@ -412,8 +409,7 @@ watch(rows, (list) => {
 });
 
 // ---- Picking a request up ----
-// Nobody is named at intake, so a request becomes its reviewer's by that person taking it — anybody but
-// whoever raised it.
+// A request becomes its reviewer's by that person taking it: anybody but whoever raised it.
 const pickingUp = ref(null);
 const pickUp = async (row) => {
   const ok = await confirm({
@@ -440,8 +436,7 @@ const pickUp = async (row) => {
 };
 
 // ---- Handing one back ----
-// The counterpart of Pick up: a request taken by mistake goes straight back to the queue from the row it
-// was taken on.
+// The counterpart of Pick up: the request goes straight back to the queue.
 const handingBack = ref(null);
 const handBack = async (row) => {
   const ok = await confirm({
@@ -495,8 +490,7 @@ const viewRoute = (row) => ({ name: "rems_request", params: { id: row.remsId } }
 const editRoute = (row) => ({ name: "rems_request_edit", params: { id: row.remsId } });
 
 // ---- Copy ----
-// A new draft for the same client with the setup carried over. It opens for editing at once, on the setup
-// tab: the tax card on it is blank and is the first thing to fill.
+// A new draft for the same client with the setup carried over; it opens on the setup tab.
 const copying = ref(null);
 const copyRequest = async (row) => {
   const ok = await confirm({
@@ -519,8 +513,7 @@ const copyRequest = async (row) => {
 };
 
 // ---- Conversation ----
-// The REQUEST's thread, the same one every other REMS surface opens — so a message left here reaches the
-// partner, the pool and the approvers rather than being visible only from this list.
+// The request's thread, the same one every other COP screen opens.
 const conversationOpen = ref(false);
 const conversationId = ref(null);
 const conversationSubtitle = ref("");
@@ -531,8 +524,7 @@ const openConversation = (row) => {
 };
 
 // ---- Email log ----
-// Every intake-form email sent for this request and what the provider reported back, with Send Reminder on
-// it while the client still owes an answer.
+// Every intake-form email sent for this request and what came back, with Send Reminder while an answer is owed.
 const emailLogOpen = ref(false);
 const emailLogId = ref(null);
 const emailLogSubtitle = ref("");

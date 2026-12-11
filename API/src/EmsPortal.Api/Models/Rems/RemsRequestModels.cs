@@ -32,7 +32,6 @@ public sealed class CreateRemsRequestRequest
 
     /// <summary>Request type (option-set <c>REMS.Type</c> code, e.g. <c>brand_new_client</c>).</summary>
     public string Type { get; set; } = string.Empty;
-    public string? Description { get; set; }
 
     public string? CustomerEmail { get; set; }
     public string? CustomerMobileNumber { get; set; }
@@ -41,9 +40,8 @@ public sealed class CreateRemsRequestRequest
     public string? CustomerMobileCountryCode { get; set; }
 
     /// <summary>
-    /// The Maconomy customer the client IS, when they were picked from Maconomy. The request then names
-    /// that customer by number alone: nothing of the name, email or mobile above is kept, and all three
-    /// are read from Maconomy wherever the client is shown.
+    /// The Maconomy customer the client is, when picked from Maconomy. The name, email and mobile above are
+    /// then not kept: they are read from Maconomy wherever the client is shown.
     /// </summary>
     public string? MaconomyCustomerNumber { get; set; }
 
@@ -62,7 +60,6 @@ public sealed class CreateRemsRequestRequest
 /// <summary>Edit payload for a REMS request (WO-111).</summary>
 public sealed class UpdateRemsRequestRequest
 {
-    public string? Description { get; set; }
     public string? Type { get; set; }
     public string? ClientName { get; set; }
 
@@ -202,10 +199,6 @@ public sealed record RemsRequestRow(
     RemsRowActions Actions,
     /// <summary>Set when the client is a Maconomy customer.</summary>
     string? MaconomyCustomerNumber = null,
-    /// <summary>Where posting the client to Maconomy has got to; null on a request whose client is not posted.</summary>
-    RemsMaconomySyncView? MaconomySync = null,
-    /// <summary>Where posting the engagement to Maconomy as a job has got to.</summary>
-    RemsMaconomyJobSyncView? MaconomyJobSync = null,
     /// <summary>The request this one was copied from, when it was made with Copy.</summary>
     RemsRequestRef? CopiedFrom = null,
     /// <summary>The request reused the client's intake on file instead of sending its own form: there is no email log to read.</summary>
@@ -230,7 +223,6 @@ public sealed record RemsFileRef(
 public sealed record RemsRequestDetail(
     Guid Id,
     string RemsNumber,
-    string? Description,
     /// <summary>The client's name as it reads — the suffix after the requested name.</summary>
     string ClientName,
     /// <summary>The generational particle, so a cell can draw it in bold at the end of the name.</summary>
@@ -380,8 +372,7 @@ public sealed record RemsClientOnFile(
 public sealed record RemsAdminOption(Guid Id, string Name, string? Email);
 
 /// <summary>
-/// The client's own details as a request submits them — the four things that used to be columns on
-/// <c>REMS</c> and now live on the client's <c>Person</c>.
+/// The client's own details as a request submits them; they live on the client's <c>Person</c>.
 /// </summary>
 public sealed record ClientDetails(
     string? Name,

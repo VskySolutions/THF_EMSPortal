@@ -23,9 +23,8 @@ using EmsPortal.Api.RateLimiting;
 namespace EmsPortal.Api.Controllers;
 
 /// <summary>
-/// REMS request lifecycle backend (WO-111): the partner dashboard, Admin Pool, and the create/edit/
-/// assign/delete actions on a REMS request. The request is one row with its client on the client master;
-/// the shapes handed out are unchanged.
+/// REMS request lifecycle backend (WO-111): My Requests and the create, edit, pick-up and delete actions.
+/// A request is one row; its client is on the client master.
 /// </summary>
 [ApiController]
 [LoadMaconomyClients]
@@ -155,18 +154,15 @@ public sealed class RemsRequestsController : ControllerBase
         var (items, total) = await _rems.ListRequestsAsync(options, cancellationToken);
 
         var names = await _users.GetFullNamesAsync(
-            items.SelectMany(r => new[] { r.AdminAssignedToId, r.Client?.CSEId, r.CreatedById, r.UpdatedById, r.MaconomyJobSyncedById })
+            items.SelectMany(r => new[] { r.AdminAssignedToId, r.Client?.CSEId, r.CreatedById, r.UpdatedById })
                 .Where(id => id.HasValue).Select(id => id!.Value),
             cancellationToken);
         foreach (var item in items)
         {
             await _maconomy.HydrateAsync(item.Client, cancellationToken);
         }
-        var syncEnabled = await CustomerSyncEnabledAsync(cancellationToken);
-        var canSync = User.HasPermission(Permissions.RemsEngagementsManage);
-        var jobContext = await JobSyncContextAsync(cancellationToken);
 
-        var rows = items.Select(r => ToRow(r, me, privileged, names, syncEnabled, canSync, jobContext)).ToList();
+        var rows = items.Select(r => ToRow(r, me, privileged, names)).ToList();
         return Ok(ApiResponseFactory.Paginated(rows, "REMS requests retrieved.", page, limit, total));
     }
 
@@ -256,9 +252,8 @@ public sealed class RemsRequestsController : ControllerBase
         return Ok(ApiResponseFactory.Success(counts, "REMS request quick-filter counts retrieved."));
     }
 
-    // Ungated with the list that leads here. The read-only request page is the firm's: every signed-in
-    // user reads a request once it has left its draft, and CanView below keeps a draft to its initiator
-    // and the admins. What a reader may DO with it is decided elsewhere (the row actions, the setup gates).
+    // Ungated: every signed-in user reads a request once it has left draft; CanView keeps a draft to its
+    // initiator and the admins. What a reader may do with it is decided by the row actions and setup gates.
     [HttpGet("{id:guid}")]
     [Authorize]
     [ProducesResponseType<ApiResponse<RemsRequestDetail>>(StatusCodes.Status200OK)]
@@ -361,9 +356,8 @@ public sealed class RemsRequestsController : ControllerBase
                 ApiResponseFactory.Forbidden("Your delegation does not allow preparing requests."));
         }
 
-        // Always a draft, and always UNASSIGNED. The initiator fills the whole request — client details and
-        // engagement setup — and then sends the intake link to the client themselves. The engagement is
-        // columns on this row now, so nothing else is created for it.
+        // Always an unassigned draft: the initiator fills in the client and the engagement setup, then sends
+        // the intake link themselves.
         var rems = new RemsRequest
         {
             Id = Guid.NewGuid(),
@@ -472,8 +466,7 @@ public sealed class RemsRequestsController : ControllerBase
             return badClient;
         }
 
-        // Whether the request names a client THF already had. The reference column is gone: a request is
-        // linked when its type says so, or when its client is a Maconomy customer.
+        // Whether the request names a client THF already had: its type says so, or its client is a Maconomy customer.
         var linked = IsLinked(rems);
 
         // A null reference means "leave the link alone", so taking it off is asked for by its own flag.
@@ -542,22 +535,19 @@ public sealed class RemsRequestsController : ControllerBase
             return NewClientRefused();
         }
 
-        // Description is no longer held on the request; the field is accepted and ignored.
         if (request.Type is not null)
         {
             rems.TypeId = await _codes.RequireRemsIdAsync(RemsOptionSetKeys.Type, request.Type, cancellationToken);
         }
 
-        // The client IS the master record now, so this is where an edited name, suffix, email or mobile
-        // actually lands.
+        // The client is the master record, so this is where an edited name, suffix, email or mobile lands.
         if (!sameMaconomyClient)
         {
             rems.ClientId = await ResolveClientAsync(
                 rems, details, rems.TenantId, cancellationToken, maconomyClient, referenceId, ownClient);
         }
 
-        // Editing never moves a request along any more. A draft leaves draft only by being sent to the
-        // client, which is its own action.
+        // Editing never moves a request along: a draft leaves draft only by its own action.
         _rems.Update(rems);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
@@ -1034,10 +1024,8 @@ public sealed class RemsRequestsController : ControllerBase
     // -------------------- Copy --------------------
 
     /// <summary>
-    /// A new draft for the same client with this request's engagement setup carried over: the placement,
-    /// the team, the money, the marketing tags, the commission splits, the department detail and the
-    /// files (linked, not uploaded again). Not carried: the tax card, since a copy is another return with
-    /// a year end and a form of its own; the intake; the approvers; the status; the Maconomy job.
+    /// A new draft for the same client carrying this request's engagement setup and files (linked, not
+    /// re-uploaded). Not carried: the tax card, the intake, the approvers, the status and the Maconomy job.
     /// </summary>
     [HttpPost("{id:guid}/copy")]
     [RequirePermission(Permissions.RemsRequestsCreate)]
@@ -1144,9 +1132,8 @@ public sealed class RemsRequestsController : ControllerBase
     }
 
     /// <summary>
-    /// The hand-off to the admins for an existing client: no form goes out, and the request moves straight
-    /// to Admin Review, reading the intake off the client where one is on file. A copy, or a request whose
-    /// client has the form out on another request, waits here until that intake is in.
+    /// Moves an existing client's request straight to Admin Review without sending a form. A copy, or a
+    /// request whose client has the form out on another request, waits until that intake is in.
     /// </summary>
     [HttpPost("{id:guid}/submit-for-review")]
     [RequirePermission(Permissions.RemsFormsSend)]
@@ -1226,15 +1213,8 @@ public sealed class RemsRequestsController : ControllerBase
     [HttpGet("/api/rems/clients/lookup")]
     [RequirePermission(Permissions.RemsRequestsCreate)]
     [ProducesResponseType<ApiResponse<IEnumerable<RemsClientLookupItem>>>(StatusCodes.Status200OK)]
-    /// <param name="entityType">
-    /// The REMS.EntityType code the request is being raised under. Only clients whose record holds it are
-    /// offered. Omitted, every client is — which is what a caller who has not answered the entity type yet
-    /// should see, rather than an empty list they cannot explain.
-    /// </param>
-    /// <param name="excludingRemsId">
-    /// Accepted for the contract's sake. The entity type is the client's own record now rather than a
-    /// reading off the requests that name them, so there is no request to leave out of the answer.
-    /// </param>
+    /// <param name="entityType">The REMS.EntityType code the request is raised under; only clients holding it are offered. Omitted, every client is.</param>
+    /// <param name="excludingRemsId">The request asking, which may change a CSE it chose itself.</param>
     public async Task<IActionResult> ClientLookup(
         [FromQuery] string? q, [FromQuery] string? entityType, [FromQuery] Guid? excludingRemsId,
         CancellationToken cancellationToken)
@@ -1295,10 +1275,8 @@ public sealed class RemsRequestsController : ControllerBase
     }
 
     /// <summary>
-    /// The Maconomy half of the client search: customers whose name, number, email or telephone contains
-    /// <paramref name="q"/>, in the picker's shape. One a request already names carries that client's id.
-    /// Always answers 200 — a Maconomy that cannot be searched is a note beside the results the portal
-    /// does have, not a failed search.
+    /// The Maconomy half of the client search, in the picker's shape. Always answers 200: a Maconomy that
+    /// cannot be searched is a note beside the portal's own results, not a failed search.
     /// </summary>
     [HttpGet("/api/rems/clients/maconomy")]
     [EnableRateLimiting(RateLimitPolicies.MaconomySearch)]
@@ -1505,10 +1483,8 @@ public sealed class RemsRequestsController : ControllerBase
     private static bool IsDraft(RemsRequest r) => r.Status is null || r.Status.Value == RemsRequestStatuses.Draft;
 
     /// <summary>
-    /// Whether the request names a client THF already had — picked from the records, matched by name, or
-    /// a Maconomy customer — rather than one it filed itself. The old reference column is gone: the form
-    /// never offers Brand New Client for a linked record, and never Existing Client without one, so the
-    /// type carries the answer.
+    /// Whether the request names a client THF already had (picked from the records, matched by name, or a
+    /// Maconomy customer) and not one it filed itself. The request type carries the answer.
     /// </summary>
     private static bool IsLinked(RemsRequest r)
         => string.Equals(r.Type?.Value, RemsRequestTypes.ExistingClient, StringComparison.Ordinal)
@@ -1627,8 +1603,7 @@ public sealed class RemsRequestsController : ControllerBase
 
     /// <summary>
     /// The client record for a Maconomy customer: the one already naming them, or a new one holding the
-    /// number. Reads the customer from Maconomy, so a number that is not a customer — or a Maconomy that
-    /// cannot say — is refused before anything is written.
+    /// number. A number Maconomy cannot confirm is refused before anything is written.
     /// </summary>
     private async Task<(MaconomyPick? Pick, IActionResult? Refusal)> PickMaconomyClientAsync(
         string customerNumber, Guid tenantId, CancellationToken cancellationToken)
@@ -1718,8 +1693,8 @@ public sealed class RemsRequestsController : ControllerBase
     /// Puts the request's client on the client master and returns who they are: the Maconomy customer it
     /// names, the client on file it is linked to, its own client rewritten in place, or a new one.
     /// </summary>
-    /// <param name="details"> The client's details AS SUBMITTED. Taken as a parameter rather than read off the request, because the request holds none of them: they live on the very client this method is about to write. </param>
-    /// <param name="maconomyClient">The Maconomy customer the request now names, when it names one: they are the client, and nothing in <paramref name="details"/> is read.</param>
+    /// <param name="details">The client's details as submitted; the request holds none of them itself.</param>
+    /// <param name="maconomyClient">The Maconomy customer the request now names; <paramref name="details"/> is then not read.</param>
     /// <param name="referenceId">The client on file the request is for, when it is for one.</param>
     /// <param name="ownClient">The client this request filed itself and still has, or null.</param>
     private async Task<Guid> ResolveClientAsync(
@@ -1728,9 +1703,8 @@ public sealed class RemsRequestsController : ControllerBase
     {
         var shape = ClientShape.Of(details);
 
-        // TODO(rems-v2): the client a draft filed stays on file as a Prospect once the request moves off it
-        // to a client on file or a Maconomy customer — IClientRepository has no Remove, where the old
-        // model soft-deleted the orphaned person so its email was freed.
+        // TODO(rems-v2): a client a draft filed stays on file as a Prospect when the request moves to another
+        // client; IClientRepository has no Remove.
         if (maconomyClient is not null)
         {
             var customer = maconomyClient.Client;
@@ -2053,10 +2027,8 @@ public sealed class RemsRequestsController : ControllerBase
         => RemsSetupAccess.CanWork(User, r, me, await RemsSetupAccess.CoverForWorkAsync(_delegations, r, me, cancellationToken));
 
     /// <summary>
-    /// Where the client's intake stands for this draft. No form goes out when it is on file or the client
-    /// is an existing Maconomy customer; it is expected without this request sending anything when it is
-    /// out on another request or coming with a copy's source, with the reason to wait. Neither means the
-    /// form has to go out from here, which is the brand-new client's case alone.
+    /// Where the client's intake stands for this draft. NoForm: it is on file, or the client is an existing
+    /// Maconomy customer. Waiting: it is out on another request or coming with a copy's source.
     /// </summary>
     private async Task<(bool NoForm, string? Waiting)> IntakeStandingAsync(RemsRequest r, CancellationToken cancellationToken)
     {
@@ -2078,9 +2050,8 @@ public sealed class RemsRequestsController : ControllerBase
     }
 
     /// <summary>
-    /// Which finishing move a draft offers this caller: Submit for review, with the reason it cannot be
-    /// pressed yet, or Submit to Client. A client fills the intake once, so only one with nothing on file
-    /// and nothing on the way is sent the form.
+    /// Which finishing move a draft offers this caller: Submit for review (with the reason it cannot be
+    /// pressed yet), or Submit to Client where the form still has to go out.
     /// </summary>
     private async Task<(bool SubmitForReview, string? Blocked, bool SendToClient)> FinishStateAsync(RemsRequest r, Guid me, CancellationToken cancellationToken)
     {
@@ -2111,10 +2082,7 @@ public sealed class RemsRequestsController : ControllerBase
     private IActionResult Refusal(string code, string message)
         => StatusCode(StatusCodes.Status409Conflict, ApiResponseFactory.Error(code, message, message));
 
-    private RemsRequestRow ToRow(
-        RemsRequest r, Guid me, bool privileged,
-        IReadOnlyDictionary<Guid, string> names,
-        bool syncEnabled, bool canSync, MaconomyJobSyncContext jobContext)
+    private RemsRequestRow ToRow(RemsRequest r, Guid me, bool privileged, IReadOnlyDictionary<Guid, string> names)
     {
         var client = r.Client;
         var (ems, submission) = MapFormState(RemsWorkspaceMapper.FormStateOf(r));
@@ -2127,8 +2095,6 @@ public sealed class RemsRequestsController : ControllerBase
             NameOf(names, r.CreatedById), NameOf(names, r.UpdatedById), r.UpdatedOnUtc,
             ActionsFor(r, me, privileged),
             client?.MaconomyCustomerNumber,
-            MaconomySync: SyncViewFor(r, syncEnabled, canSync),
-            MaconomyJobSync: JobSyncViewFor(r, jobContext, canSync, names),
             CopiedFrom: CopiedFromOf(r),
             IntakeReused: RemsDerived.IsIntakeReused(r) || RemsDerived.IsIntakeNotNeeded(r),
             InviteSentOnUtc: r.InviteSentOnUtc,
@@ -2139,7 +2105,7 @@ public sealed class RemsRequestsController : ControllerBase
     private async Task<bool> CustomerSyncEnabledAsync(CancellationToken cancellationToken)
         => User.GetActiveTenantId() is { } tenantId && await _customerSync.IsEnabledAsync(tenantId, cancellationToken);
 
-    /// <summary>The sync chip for a request: the state is on its client now.</summary>
+    /// <summary>The sync chip for a request; the state is on its client.</summary>
     private RemsMaconomySyncView? SyncViewFor(RemsRequest r, bool syncEnabled, bool canSync)
         => RemsMaconomySyncViews.For(r, r.Client is { } client && _customerSync.IsStale(client), syncEnabled, canSync);
 
@@ -2194,8 +2160,6 @@ public sealed class RemsRequestsController : ControllerBase
 
         return new RemsRequestDetail(
             rems.Id, rems.RemsNumber,
-            // No longer held on the request; the field stays in the contract and reads as empty.
-            null,
             ClientNameOf(rems),
             client?.Person?.Suffix,
             client is { IsOrganisation: false } ? client.Person?.MiddleName : null,
@@ -2203,8 +2167,7 @@ public sealed class RemsRequestsController : ControllerBase
             whole ? null : client!.Person?.LastName,
             client is { IsMaconomyClient: false } ? client.LegalName : null,
             rems.Type!.Value, rems.Status!.Value, client?.ClientEmail, client?.ClientPhone,
-            // Both are the client master's id now: the reference when the request names a client on file,
-            // and the record the client is either way.
+            // Both are the client master's id: the reference when the request names a client on file, and the record either way.
             IsLinked(rems) ? rems.ClientId : null, rems.ClientId,
             UserRefOf(rems.AdminAssignedToId, names), UserRefOf(rems.Client?.CSEId, names),
             form.EntityType, ems, submission, files,

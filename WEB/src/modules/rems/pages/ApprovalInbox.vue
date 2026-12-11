@@ -74,9 +74,7 @@
         </q-td>
       </template>
 
-      <!-- Where the REQUEST's approval stands — not where the reader's own signature does. -->
-      <!-- The particle after the name and in bold: on an approver's inbox the name is how a request is
-           recognised, and two clients called John Smith differ by nothing else. -->
+      <!-- The particle in bold after the name: two clients called John Smith differ by nothing else. -->
       <template #body-cell-client="cell">
         <q-td :props="cell">
           <app-name-with-suffix :name="cell.row.clientName" :suffix="cell.row.clientNameSuffix" />
@@ -133,10 +131,8 @@
         <q-td :props="cell">{{ fmt.formatDateTime(cell.row.sentOnUtc) }}</q-td>
       </template>
 
-      <!-- Whether the approved client has reached Maconomy. Blank until the request is approved and has a
-           brand-new client to post. Once it has, the cell is the customer number alone — what somebody
-           will type into Maconomy — with when it got there on the tooltip; the badge is kept for the
-           states on the way. -->
+      <!-- Blank until the request is approved with a brand-new client to post; then the Maconomy customer
+           number (when it got there on the tooltip), or a badge for the states on the way. -->
       <template #body-cell-maconomySync="cell">
         <q-td :props="cell">
           <q-badge v-if="syncedNumber(cell.row)" color="positive" text-color="white" class="text-weight-medium">
@@ -159,11 +155,8 @@
 
       <template #body-cell-actions="cell">
         <q-td :props="cell">
-          <!-- LINKS, not click handlers: each is a place, so the button is written as a route and renders
-               as a real <a href> — which is what makes middle-click and "open in new tab" work. View reads
-               the whole request on one page, as on every other list. The second is for whoever's turn it
-               is: Review to an approver (the task, with its checklist and decision), Edit to the initiator
-               of a declined request. -->
+          <!-- Routes, not click handlers, so middle-click and "open in new tab" work. View is everybody's; the
+               second is for whoever's turn it is: Review to an approver, Edit to the initiator of a declined request. -->
           <q-btn flat round dense color="primary" icon="o_visibility" :to="viewRoute(cell.row)">
             <q-tooltip>View</q-tooltip>
           </q-btn>
@@ -181,9 +174,8 @@
           >
             <q-tooltip>Sync now — post this client to Maconomy</q-tooltip>
           </q-btn>
-          <!-- Sync job now: post the approved engagement to Maconomy as a job. Offered only while the job
-               sync is on and the request is approved without a job; blocked, with the reason, until the
-               client is in Maconomy and a template job resolves. -->
+          <!-- Sync job now: offered while the job sync is on and the request is approved without a job; blocked,
+               with the reason, until the client is in Maconomy and a template job resolves. -->
           <q-btn
             v-if="cell.row.maconomyJobSync?.canSyncNow || cell.row.maconomyJobSync?.blockedReason" type="a"
             flat round dense color="primary" icon="o_work"
@@ -265,9 +257,8 @@ const {
 // Whose list this is: an admin role (Admin, Tenant Admin, Super Admin) reads every routed request in the
 // tenant, and the API scopes the list the same way from the roles on the token.
 const seesTenant = seesAllRequests;
-// The tenant the rows belong to, named in the title so the scope is never in doubt: a Tenant Admin's own
-// tenant, or the one a Super Admin has picked in the tenant selector (the API follows the same pick).
-// Named as the site is (the branding's name, else the tenant's); the branding reloads with that pick.
+// The tenant the rows belong to, named in the title: a Tenant Admin's own, or the one a Super Admin
+// picked in the tenant selector. Named as the site is (the branding's name, else the tenant's).
 const { canScopeTenant } = useTenantScope();
 const siteName = useSiteName();
 const title = computed(() => (seesTenant.value ? `Approvals · ${siteName.value}` : "My Approvals"));
@@ -314,10 +305,8 @@ onMounted(async () => {
   }
 });
 
-// The REMS number is covered by the quick search, so it gets no duplicate filter box; the client is a
-// dropdown of the clients on the inbox, and every date column filters as a From/To range. Approvals is a
-// count read off the round, which the Approval Status filter already stands for.
-// Computed: the CSE and client options arrive after the page does.
+// The REMS number is covered by the quick search; the client is a dropdown and date columns filter as
+// From/To ranges. Computed: the CSE and client options arrive after the page does.
 const columns = computed(() => [
   { name: "remsNumber", label: "Request ID", field: "remsNumber", align: "left", sortable: true, default: true },
   { name: "client", label: "Client", field: "clientName", align: "left", sortable: true, default: true, filterOptions: clientFilterOptions.value, filterMultiple: true },
@@ -363,10 +352,8 @@ const columns = computed(() => [
   { name: "actions", label: "Actions", field: "actions", align: "left" }
 ]);
 
-// Paged and filtered SERVER-side, like every other REMS list: loading an approver's whole history and
-// searching it in the browser stops scaling.
-// Everything the list is narrowed by, in the shape the API takes. Shared with the counts so the two can
-// never drift.
+// Everything the list is narrowed by, in the shape the API takes (paged and filtered server-side).
+// Shared with the counts so the two never drift.
 const listFilters = () => {
   // The pickers are date-only and read in the tenant's zone; each column is a UTC instant, so both ends
   // become that day's real boundaries and "to" includes its own day.
@@ -476,8 +463,7 @@ const taskTip = (row) => {
 const openRow = (row) => router.push(opensTask(row) ? taskRoute(row) : viewRoute(row));
 
 // ---- Sync now ----
-// One attempt, inline. A failed post is a result with a reason, not an error; only a refusal (sync off,
-// not eligible, already running) throws. The list is re-read either way, so the row says what happened.
+// One attempt, inline. A failed post is a result with a reason; only a refusal throws. The list is re-read either way.
 const syncingRems = ref(null);
 const syncNow = async (row) => {
   syncingRems.value = row.remsId;
@@ -502,8 +488,7 @@ const syncNow = async (row) => {
 const { syncingJobRems, syncJobNow } = useMaconomyJobSync({ afterwards: () => load() });
 
 // ---- Conversation ----
-// The REQUEST's thread, the same one the task detail shows under the checklist — so an approver can raise
-// a question from the inbox and have the partner and CSE see it, without opening the task first.
+// The request's thread, the same one the task detail shows, so a question can be raised from the list.
 const conversationOpen = ref(false);
 const conversationId = ref(null);
 const conversationSubtitle = ref("");

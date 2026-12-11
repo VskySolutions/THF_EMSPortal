@@ -20,7 +20,6 @@ public sealed record RemsClientFormRow(
     /// <summary>The generational particle, so the Client column can draw it in bold at the end of the name.</summary>
     string? ClientNameSuffix,
     string RequestStatus,
-    bool HasForm,
     bool Submitted,
     DateTime? SubmittedOnUtc,
     /// <summary>The admin holding this request, or null while it is still waiting for one to pick it up.</summary>
@@ -38,10 +37,6 @@ public sealed record RemsClientFormRow(
     DateTime CreatedOnUtc,
     string? UpdatedBy,
     DateTime UpdatedOnUtc,
-    /// <summary>The Maconomy customer sync status word, where a row has been recorded for the request.</summary>
-    string? MaconomySyncStatus = null,
-    /// <summary>Where posting the engagement to Maconomy as a job has got to, on an approved request; Sync job now lives on this list.</summary>
-    RemsMaconomyJobSyncView? MaconomyJobSync = null,
     /// <summary>The number of the request this one was copied from, when it was made with Copy.</summary>
     string? CopiedFromRemsNumber = null,
     /// <summary>The caller may raise a new request from this one's engagement setup.</summary>
@@ -60,9 +55,8 @@ public sealed record RemsClientFormRow(
     string? Department = null);
 
 /// <summary>
-/// The intake form as the request page shows it: the client's answers, rebuilt from their rows. A completed
-/// intake (this request's own, or the one on file from an earlier request), or what the client has saved so
-/// far while the form is out with them.
+/// The intake form as the request page shows it: a completed intake (this request's or the one on file),
+/// or what the client has saved so far while the form is out.
 /// </summary>
 public sealed record RemsSubmissionView(
     Guid SubmissionId,
@@ -233,9 +227,8 @@ public sealed record RemsGovernmentDetailView(
     RemsMaconomyDocumentView? PurchaseOrderMaconomyDocument = null);
 
 /// <summary>
-/// One line of a GCS engagement's rate card. The level is the <c>REMS.PersonnelLevel</c> code, with its
-/// label beside it so a level since retired from the list still reads; the rate is null where the reader
-/// may not see money.
+/// One line of a GCS rate card: the <c>REMS.PersonnelLevel</c> code with its label (so a retired level
+/// still reads). The rate is null where the reader may not see money.
 /// </summary>
 public sealed record RemsPersonnelRateView(string PersonnelLevel, string PersonnelLevelLabel, decimal? BillRatePerHour);
 
@@ -517,9 +510,6 @@ internal static class RemsTaxDueDates
         var original = originalDue ?? OriginalDueFor(fiscalYearEnd);
         return new RemsTaxDueDateSet(fiscalYearEnd, original, firstExtension ?? FirstExtensionFor(original));
     }
-
-    public static string ComputeJson(DateOnly fiscalYearEnd)
-        => JsonSerializer.Serialize(Compute(fiscalYearEnd), Options);
 
     public static string EffectiveJson(DateOnly fiscalYearEnd, DateOnly? originalDue, DateOnly? firstExtension)
         => JsonSerializer.Serialize(Effective(fiscalYearEnd, originalDue, firstExtension), Options);

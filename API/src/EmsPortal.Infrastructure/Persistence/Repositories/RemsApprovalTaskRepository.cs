@@ -78,10 +78,8 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
         return (max ?? 0) + 1;
     }
 
-    // The Approvals list is cut by the REQUEST's status: out for approval, declined, or approved. A request
-    // that has gone back to COP Review is on that list and no longer on this one.
-    // Whose list: every task on the round each such request is on now — the whole tenant's for an admin
-    // role, otherwise the requests the caller is on as an approver of that round, initiator, CSE or reviewer.
+    // The Approvals list: requests out for approval, declined or approved, on their current round. The whole
+    // tenant's for an admin role, else those the caller is on as approver, initiator, CSE or reviewer.
     private IQueryable<RemsApprovalTask> InboxOf(Guid userId, Guid? tenantId)
     {
         const string pending = RemsRequestStatuses.PendingApproval;
@@ -101,9 +99,7 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
             || all.Any(o => o.REMSId == t.REMSId && o.RoundNumber == t.RoundNumber && o.ApproverId == userId));
     }
 
-    // The ROWS of that list: one per request, carried by one task of its round. That is the caller's own
-    // task where they hold one, so the row is their decision; otherwise the task updated last — the audit
-    // columns then name who last acted on the round.
+    // One row per request, carried by the caller's own task where they hold one, else the task updated last.
     private IQueryable<RemsApprovalTask> InboxRowsOf(Guid userId, Guid? tenantId)
     {
         var tasks = InboxOf(userId, tenantId);

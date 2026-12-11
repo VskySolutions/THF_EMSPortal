@@ -37,9 +37,8 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
     public Task<RemsRequest?> GetWorkspaceAsync(Guid id, CancellationToken cancellationToken = default)
         => Requests.WorkspaceGraph().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
 
-    // The job type rides along for the job name. The department for the location,
-    // the contract for the purchase order dates, the marketing methods for their
-    // labels, the files for what is uploaded beside the job.
+    // Loaded for the Maconomy job: job type (name), department (location), contract (purchase order dates),
+    // marketing methods (labels) and files (uploaded beside the job).
     private IQueryable<RemsRequest> JobSyncGraph()
         => Requests
             .Include(r => r.Type)
@@ -410,9 +409,8 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
 
     // ---- COP Review ----
 
-    // COP Review is the review stage and nothing else: in review, back for confirmation, or returned to its
-    // initiator by the reviewer. An admin role reads all of it. Anybody else reads what nobody has picked up
-    // (so they can), and the requests they are on as reviewer, initiator or CSE.
+    // COP Review: in review, back for confirmation, or returned by the reviewer. An admin role reads all of
+    // it; anybody else reads what nobody has picked up and the requests they are on.
     private IQueryable<RemsRequest> ReviewQueue(Guid me, bool seesAll)
     {
         const string review = RemsRequestStatuses.AdminReview;
@@ -674,9 +672,8 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
 
     // ---- Related entities ----
 
-    // Requests whose client has declared related parties, with the page's filters. The parties belong to the
-    // client, so a request that reused their intake stays off the board: they are listed under the request
-    // that asked.
+    // Requests whose client has declared related parties. A request that reused the client's intake stays
+    // off the board: the parties are listed under the request that asked.
     private IQueryable<RemsRequest> RelatedRequests(RemsRelatedEntityQuery query, bool withEntityType, bool withRelatedStatus)
     {
         var rems = Requests.Where(r => r.IntakeOnFileFromRemsId == null && r.Client!.Relationships.Any());

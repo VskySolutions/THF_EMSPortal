@@ -80,10 +80,8 @@ internal static class RemsSetupAccess
         => !IsDraft(rems) || CanRead(user, rems, me);
 
     /// <summary>
-    /// Whether the reader sees the money on the setup: the fee estimate, the engagement fee, the
-    /// realization, the purchase-order amount and the rate card. Everyone with a hand in the request does
-    /// (the people named on it, the REMS Admins, the elevated roles), and so does its Department Director,
-    /// the one approver the packet shows them to (AC-REMS-019.10). Anyone else reads the setup without them.
+    /// Whether the reader sees the money on the setup (fees, realization, purchase-order amount, rate card):
+    /// the people on the request, the admin roles and its Department Director (AC-REMS-019.10).
     /// </summary>
     public static bool MaySeeFinancials(ClaimsPrincipal user, RemsRequest rems, Guid me)
         => CanRead(user, rems, me) || rems.DepartmentDirectorId == me;

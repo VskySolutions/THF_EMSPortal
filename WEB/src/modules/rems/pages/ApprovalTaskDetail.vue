@@ -18,8 +18,7 @@
 
     <template v-else-if="task">
       <!-- Decision-state banner. -->
-      <!-- Another approver's task, read by a Tenant Admin or Super Admin: whose it is and where it stands,
-           with nothing here for the reader to sign. -->
+      <!-- Another approver's task, read by a Tenant Admin or Super Admin: whose it is and where it stands. -->
       <q-banner v-if="task.isYours === false" dense :class="`${othersBanner.classes} rounded-borders q-mb-md`">
         <template #avatar><q-icon :name="othersBanner.icon" :color="othersBanner.color" /></template>
         <div>{{ othersBanner.text }}</div>
@@ -87,8 +86,7 @@
 
             <q-tab-panels v-model="tab" keep-alive animated>
               <!-- ---------- Client Form ---------- -->
-              <!-- What the CLIENT answered on their intake form: who they are, how to reach them, where
-                   they are, who to speak to, and the other businesses they named. -->
+              <!-- What the client answered on their intake form. -->
               <q-tab-panel name="clientForm">
                 <div class="row q-col-gutter-md">
                   <div v-for="item in clientRows" :key="item.label" class="col-12 col-sm-6">
@@ -159,8 +157,7 @@
               </q-tab-panel>
 
               <!-- ---------- Client Information ---------- -->
-              <!-- The request the FIRM raised about this client — who it is for, how it is classified,
-                   who is on it, and what was attached to it. -->
+              <!-- The request the firm raised about this client: who it is for, who is on it and what was attached. -->
               <q-tab-panel name="request">
                 <div class="row q-col-gutter-md">
                   <div v-for="item in requestRows" :key="item.label" class="col-12 col-sm-6">
@@ -184,13 +181,6 @@
                     </div>
                   </div>
                 </div>
-
-                <template v-if="request.description">
-                  <q-separator class="q-my-md" />
-                  <div class="rems-label">Description</div>
-                  <!-- eslint-disable-next-line vue/no-v-html -->
-                  <div class="rems-value rems-value--rich" v-html="renderRichText(request.description)" />
-                </template>
 
                 <q-separator class="q-my-md" />
                 <div class="rems-subhead">Attachments</div>
@@ -577,7 +567,6 @@ import {
 } from "modules/rems/useRemsMeta";
 import { addressText, addresseeParts } from "modules/rems/remsAddress";
 import AppNameWithSuffix from "components/common/AppNameWithSuffix.vue";
-import { renderRichText } from "utils/richText";
 
 import AppDetailHeader from "components/common/AppDetailHeader.vue";
 import AppOptionBadge from "components/common/AppOptionBadge.vue";
@@ -640,8 +629,7 @@ const engagementStatus = computed(() => engagementStatusOption(engagement.value.
 const awaitingDecision = (d) => round.value.status === "Pending" && d?.status === "Pending";
 
 // ---- Where the whole round stands ----
-// Counted off the decisions the packet carries rather than taken from the round's own status alone: the
-// round is Pending from the moment it is sent until the last approver signs.
+// Counted off the decisions: the round's own status is Pending until the last approver signs.
 const roundDecisions = computed(() => round.value.decisions || []);
 const roundApprovedCount = computed(() => roundDecisions.value.filter((d) => d.status === "Approved").length);
 const roundMeta = computed(() =>
@@ -650,9 +638,8 @@ const roundMeta = computed(() =>
 // a round that is still waiting on somebody else.
 const roundOutstanding = computed(() => round.value.status === "Pending");
 
-// Another approver's task, read by a Tenant Admin or Super Admin over their shoulder: the banner names
-// them and says where their task stands, in place of the reader's own decision state. The API has already
-// withheld canDecide, so the checklist and the buttons are inert on their own.
+// Another approver's task, read by a Tenant Admin or Super Admin: the banner names them and where their
+// task stands. The API has already withheld canDecide.
 const approverName = computed(() => task.value?.approver?.name || "The approver");
 const othersBanner = computed(() => {
   const when = task.value?.decidedOnUtc ? ` on ${fmt.formatDateTime(task.value.decidedOnUtc)}` : "";
@@ -699,7 +686,6 @@ const requestRows = computed(() => {
   const r = request.value;
   return [
     { label: "Request ID", value: r.remsNumber },
-    // No Title row: a request has no title of its own any more — the client it is for is what names it.
     { label: "Client", value: r.clientName, suffix: r.clientNameSuffix || "" },
     { label: "Type", value: typeLabel(r.type), hint: typeHint(r.type) },
     { label: "Request Status", type: "status" },
@@ -989,9 +975,7 @@ onMounted(load);
 </script>
 
 <style scoped>
-/* .rems-label / .rems-value / .rems-inner are the shared record vocabulary — see css/rems.scss. This
-   screen used to carry its own copy of all three, which is how its field labels ended up teal while the
-   same class rendered grey on the submitted-form panel beside it. */
+/* .rems-label / .rems-value / .rems-inner are the shared record vocabulary: see css/rems.scss. */
 .rems-card { border-radius: 12px; }
 /* The approvers the round is still waiting on. A tint plus a left edge rather than a badge alone: the
    list is scanned down its left side, and the point is to find the waiting rows without reading each. */
@@ -1006,12 +990,4 @@ onMounted(load);
 }
 /* Marks a value that carries an explanation on hover; muted so it hints rather than competes. */
 .rems-value__info { margin-left: 4px; color: var(--ink-300); cursor: help; vertical-align: text-bottom; }
-/* Rich-text description: keep the request editor's paragraphs and lists readable inside the panel. */
-.rems-value--rich :deep(p) { margin: 0 0 0.5em; }
-.rems-value--rich :deep(p:last-child) { margin-bottom: 0; }
-.rems-value--rich :deep(ul),
-.rems-value--rich :deep(ol) {
-  margin: 0 0 0.5em;
-  padding-left: 1.25rem;
-}
 </style>

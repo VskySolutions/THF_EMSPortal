@@ -100,9 +100,8 @@ public sealed record RemsApprovalRoute(
     IReadOnlyList<(Guid UserId, RemsApproverRole Role)>? NotAsked = null);
 
 /// <summary>
-/// The fixed approver list: every commission recipient, the CSE, the department director (unless the
-/// CSE is the tax exception), anyone added by hand, and the Managing Shareholder role's holders (unless
-/// the engagement is a small tax one). Everyone is asked at the same time; a person in two seats is asked once.
+/// The fixed approver list: commission recipients, the CSE, the department director, anyone added by hand
+/// and the Managing Shareholder role's holders, less the tax exceptions. All asked at once, each person once.
 /// </summary>
 public static class RemsStaticApprovalRoute
 {

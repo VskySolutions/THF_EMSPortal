@@ -5,9 +5,8 @@ using EmsPortal.Domain.Enums;
 namespace EmsPortal.Application.Abstractions.Persistence;
 
 /// <summary>
-/// The COP-Inbox query for the REMS form pipeline (WO-112). Every request that has a
-/// <see cref="REMSForm"/> is a candidate row; the optional <see cref="FormState"/> narrows to a single
-/// <see cref="RemsFormStatus"/>. Tenant isolation is applied by the ambient query filter.
+/// The COP-Inbox query (WO-112): requests with a form, optionally narrowed by <see cref="FormState"/>
+/// to one <see cref="RemsFormStatus"/>.
 /// </summary>
 public sealed record RemsInboxQuery(
     RemsFormStatus? FormState,
@@ -28,9 +27,8 @@ public enum RemsClientFormAssignment
 }
 
 /// <summary>
-/// The Client-Forms list query (WO-114): quick search over REMS number / client name, plus optional
-/// narrowing by whether the client has submitted, by the request's status, and by whether the caller is
-/// the admin holding it.
+/// The COP Review list query (WO-114): search over the REMS number and client name, with optional filters
+/// by submission, request status, department and whether the caller holds the request.
 /// </summary>
 public sealed record RemsClientFormQuery(
     string? Search,
@@ -62,18 +60,16 @@ public sealed record RemsClientFormQuery(
     string? Department = null);
 
 /// <summary>
-/// How many requests each quick-filter button on COP Review would list: the All / Assigned-to-me pair,
-/// and the Request Status group by REMS.Status code (<c>waiting_for_pickup</c> included). Each group is
-/// counted under every filter but its own, so a button's number is the rows clicking it produces.
+/// How many requests each quick-filter button on COP Review would list. Each group is counted under
+/// every filter but its own, so a button's number is the rows clicking it produces.
 /// </summary>
 public sealed record RemsClientFormQuickCounts(
     IReadOnlyDictionary<string, int> Assignment,
     IReadOnlyDictionary<string, int> RequestStatus);
 
 /// <summary>
-/// One COP-Inbox row (WO-112): a request that has a form, projected with the request context, the form
-/// state, its creator, and the latest email-delivery event (send/delivered/opened/failed). User ids are
-/// resolved to display names by the controller.
+/// One COP-Inbox row (WO-112): a request with a form, its form state, creator and latest email-delivery
+/// event. User ids are resolved to names by the controller.
 /// </summary>
 public sealed record RemsInboxItem(
     Guid RemsId,

@@ -39,15 +39,13 @@ export const isIndividualEntityType = (entityType) => entityType === REMS_ENTITY
 export const REMS_ENTITY_TYPE_TRUST_ESTATE = "trust_estate";
 
 // ---- Dependent dropdowns ----
-// Which values a parent offers is data now: each option carries the ids of the parent values it is valid
-// under (Administration → Option Sets, "Valid under"). Industry follows Entity Type, Service Line follows
-// Department and Job Type follows Service Line.
+// Each option carries the ids of the parent values it is valid under (Option Sets, "Valid under"):
+// Industry follows Entity Type, Service Line follows Department, Job Type follows Service Line.
 const parentIdOf = (parentOptions, parent) => parentOptions.find((o) => o.value === parent)?.id;
 
 /**
- * The options a parent value offers: the ones linked to it, any linked to no parent at all, and whatever
- * is currently stored — always kept, so a record never loses its answer. Nothing but the stored value is
- * offered until the parent is answered.
+ * The options a parent value offers: those linked to it, those linked to no parent, and the stored
+ * value, which is always kept. Until the parent is answered only the stored value is offered.
  */
 export function remsDependentOptions (options, parentOptions, parent, selected = null) {
   if (!parent) return options.filter((o) => o.value === selected);
@@ -63,16 +61,12 @@ export function remsFitsParent (options, parentOptions, parent, value) {
   return !parentIds?.length || parentIds.includes(parentIdOf(parentOptions, parent));
 }
 
-// Not offered on Engagement Setup (user, 13 Nov 2026). Still on the option lists, and a request already
-// filed under either keeps showing it.
+// Not offered on Engagement Setup. Still on the option lists, and a request already filed under either
+// keeps showing it.
 export const REMS_HIDDEN_DEPARTMENTS = Object.freeze(["admin"]);
 export const REMS_HIDDEN_SERVICE_LINES = Object.freeze(["non_chargeable_internal"]);
 export const remsWithoutHidden = (options, hidden, selected = null) =>
   options.filter((o) => !hidden.includes(o.value) || o.value === selected);
-
-// ---------------------------------------------------------------------------------------------------
-// THERE ARE NO LABEL, COLOUR OR DESCRIPTION MAPS IN THIS FILE. Every word, colour and icon a REMS value is
-// rendered with comes from its OPTION SET — the tenant's own copy.
 
 // A code that resolves to nothing. Renders the code itself rather than a blank badge — an unrecognised
 // value is worth seeing, and grey with no tooltip says "this is not one of the values on the list".
@@ -113,12 +107,7 @@ export function useRemsMeta () {
   const auth = useAuthStore();
 
   const typeLabel = (v) => labelFrom(options.type, v);
-  const statusLabel = (v) => labelFrom(options.status, v);
   const referralSourceLabel = (v) => labelFrom(options.referralSource, v);
-  // The stage's own Description, from Administration → Option Sets — what every status badge in REMS
-  // now carries as a tooltip.
-  const statusHint = (v) => hintFrom(options.status, v);
-
   // Tooltips come from the option ITEM's Description, maintained in Administration → Option Sets, so a
   // tenant who rewords a value rewords its explanation in the same place.
   const typeHint = (v) => hintFrom(options.type, v);
@@ -135,8 +124,7 @@ export function useRemsMeta () {
   const billingPeriodLabel = (v) => labelFrom(options.billingPeriod, v);
 
   // ---- The badges ----
-  // Each returns the whole OPTION — label, description, colours, icon — which is what AppOptionBadge
-  // renders.
+  // Each returns the whole option (label, description, colours, icon), which is what AppOptionBadge renders.
   const formStatusOption = (v) => optionFrom(options.formStatus, v);
   const submissionStateOption = (v) => optionFrom(options.clientSubmissionState, v);
   const approverRoleOption = (v) => optionFrom(options.approverRole, v);
@@ -149,12 +137,9 @@ export function useRemsMeta () {
   // What kind of entity the client is.
   const entityTypeOption = (v) => optionFrom(options.entityType, v);
 
-  // The label-only forms, for a table column's `field` (which sorts and searches on a string) and for the
-  // few places a value is read as plain text rather than as a badge.
-  const emsStateLabel = (v) => labelFrom(options.formStatus, v);
+  // The label-only forms, for a table column's `field`, which sorts and searches on a string.
   const submissionStateLabel = (v) => (v ? labelFrom(options.clientSubmissionState, v) : "—");
   const approverRoleLabel = (v) => labelFrom(options.approverRole, v);
-  const approvalStatusLabel = (v) => labelFrom(options.approvalStatus, v);
 
   /** Where a whole approval ROUND stands, refined by how many of its approvers have signed. */
   const roundStatusOption = (status, approved = 0, total = 0) => {
@@ -169,15 +154,9 @@ export function useRemsMeta () {
   // sitting with the admins says whether one has actually taken it.
   const requestStatusOption = (row) =>
     optionFrom(options.status, awaitingPickUp(row) ? REMS_STATUS_WAITING_FOR_PICKUP : row?.status);
-  const requestStatusLabel = (row) => requestStatusOption(row).label;
 
-  // The COP engagement/detail action becomes available only once the customer has submitted their
-  // form (AC-REMS-002.5 / 005.6); until then it stays disabled.
-  const emsDetailAvailable = (row) => row?.clientSubmissionState === "Submitted";
-
-  // The row action that opens a request as a FORM, named for the stage: a request in review is managed —
-  // picked up, worked, sent back, routed — and one with its initiator is edited. View, beside it, reads
-  // the whole request and is everybody's.
+  // The row action that opens a request as a form, named for the stage: Manage while it is in review,
+  // Edit while it is with its initiator.
   const MANAGE_ACTION = { label: "Manage", icon: "o_edit_note" };
   const EDIT_ACTION = { label: "Edit", icon: "o_edit" };
   const workActionFor = (status) =>
@@ -199,9 +178,8 @@ export function useRemsMeta () {
   const serviceLineOptions = computed(() => options.serviceLine);
   const jobTypeOptions = computed(() => options.jobType);
   const industryOptions = computed(() => options.industry);
-  // "Waiting For Pickup" is a filter value of its own now. It is not a stored status, but the server reads
-  // it the way the column does — with the admins, and nobody holding it — and reads the two admin stages
-  // as the rows an admin actually holds, so the filter and the badge agree.
+  // "Waiting For Pickup" is a filter value but not a stored status: the server reads it as with the admins
+  // and held by nobody, so the filter and the badge agree.
   const statusFilterOptions = computed(() => options.status);
 
   // The approval-decision filter on the Approvals inbox, from the same list its badges are rendered from.
@@ -227,8 +205,6 @@ export function useRemsMeta () {
     typeHint,
     referralSourceLabel,
     referralSourceHint,
-    statusLabel,
-    statusHint,
     departmentLabel,
     serviceLineLabel,
     jobTypeLabel,
@@ -262,14 +238,10 @@ export function useRemsMeta () {
     relatedEntityStatusOption,
     entityTypeOption,
     // …and the label-only forms, for a column's sort key or a line of plain text.
-    requestStatusLabel,
-    emsStateLabel,
     submissionStateLabel,
     approverRoleLabel,
-    approvalStatusLabel,
     workActionFor,
     seesAllRequests,
-    emsDetailAvailable,
     emsFormActivity
   };
 }
@@ -285,8 +257,7 @@ export function useRemsOptionSets () {
 
 // ---- Engagement workspace (WO-117) option sets + conditional logic ----
 
-// Department + Entity Type are stored as string codes, so — like Type — the closed seed lists are a safe
-// fallback when the resolve endpoint 403s (the REMS Admin role lacks optionSets.read).
+// Department and Entity Type are stored as string codes.
 export const REMS_DEPARTMENT_CODES = Object.freeze({
   CAS: "cas", TAX: "tax", AUDIT: "audit", GCS: "gcs", ASSURANCE: "assurance", ADMIN: "admin"
 });

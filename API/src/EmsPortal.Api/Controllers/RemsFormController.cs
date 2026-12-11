@@ -23,7 +23,7 @@ using EmsPortal.Api.RateLimiting;
 namespace EmsPortal.Api.Controllers;
 
 /// <summary>
-/// REMS COP-form build/send + email-log backend (WO-112). There is no form row any more: the form is the
+/// REMS COP-form build/send + email-log backend (WO-112). There is no form row: the form is the
 /// request's invite columns, its entity type is the client's, and its status is derived from both.
 /// </summary>
 [ApiController]
@@ -345,9 +345,8 @@ public sealed class RemsFormController : ControllerBase
         // The sender's wording with every placeholder filled in, so the log and the email say the same thing.
         var (subject, body) = await ComposeAsync(request, rems, formLink, cancellationToken);
 
-        // Mint a stable outbound Message-ID per recipient and store it as the ProviderMessageId on their
-        // Sent event so a delivery provider can echo it back on delivery/open/failed callbacks that WO-121
-        // ingests. One message each: every address gets its own delivery and open status.
+        // One Message-ID per recipient, stored as ProviderMessageId on their Sent event, so delivery and open
+        // callbacks (WO-121) can be matched to the address.
         var messages = recipients.Select(to => (To: to, MessageId: BuildOutboundMessageId())).ToList();
 
         // The send is what locks the invite: who sent it, when, and the address on file it was raised for.
@@ -838,9 +837,8 @@ public sealed class RemsFormController : ControllerBase
     }
 
     /// <summary>
-    /// The subject and body as the sender left them, with every placeholder filled in — what is stored
-    /// against the send and what the client is emailed. Null where the sender left a field blank, so the
-    /// template's own wording still applies downstream.
+    /// The subject and body with every placeholder filled in: what is stored and what is emailed. Null where
+    /// the sender left a field blank, so the template's own wording applies.
     /// </summary>
     private async Task<(string? Subject, string? Body)> ComposeAsync(
         SendRemsFormRequest? request, RemsRequest rems, string formLink, CancellationToken cancellationToken)
@@ -870,9 +868,8 @@ public sealed class RemsFormController : ControllerBase
     private const int MaxRecipients = 10;
 
     /// <summary>
-    /// Where a send goes: the To field as the sender left it, or the address on file where they left it
-    /// alone. Each address must be one valid mailbox; duplicates are dropped and the first bad address is
-    /// named, since the sender is about to be told the email went.
+    /// Where a send goes: the To field, or the address on file where it was left alone. Duplicates are
+    /// dropped and the first invalid address is named.
     /// </summary>
     private static (IReadOnlyList<string> Recipients, string? Error) ResolveRecipients(
         SendRemsFormRequest? request, string onFile)
@@ -995,9 +992,8 @@ public sealed class RemsFormController : ControllerBase
     }
 
     /// <summary>
-    /// The type a client on file holds — RemsClientEntityType.Of, read off the client row: Maconomy's word
-    /// for a linked customer, Individual for a person, and an organisation's recorded type unless that
-    /// contradicts its own record.
+    /// The entity type a client on file holds (RemsClientEntityType.Of): Maconomy's for a linked customer,
+    /// Individual for a person, else the organisation's recorded type unless that contradicts its record.
     /// </summary>
     private static string? HeldEntityTypeOf(Client client)
     {

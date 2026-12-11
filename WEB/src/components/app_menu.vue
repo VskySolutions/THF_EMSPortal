@@ -268,11 +268,8 @@ const visibleSections = computed(() =>
     }))
     .filter((section) => section.items.length));
 
-// Per-group collapse state, persisted to LocalStorage so the user's expand/collapse choices survive a
-// page refresh. The stored object holds the groups the user has set by hand ({ [sectionKey]: true =
-// collapsed, false = expanded }); a group not in it follows its own default. Administration, Access
-// Management, Tenant Settings and Account start collapsed (user, 31 Oct 2026), so the drawer opens on
-// the work rather than on the housekeeping.
+// Per-group collapse state, kept in LocalStorage: { [sectionKey]: true = collapsed, false = expanded } for
+// the groups the user set by hand. The rest follow their default; the housekeeping groups start collapsed.
 const STORAGE_KEY = "appMenuCollapsed";
 const collapsed = reactive(LocalStorage.getItem(STORAGE_KEY) || {});
 const isOpen = (section) =>
@@ -283,8 +280,7 @@ const setOpen = (key, open) => {
 };
 
 // ---- What is waiting on the user ----
-// A number beside My Requests, COP Review and Approvals; none where nothing is waiting. Read when the
-// menu appears, on every page change, once a minute, and by the lists themselves after each load.
+// A number beside My Requests, COP Review and Approvals, refreshed on page change, once a minute and by the lists.
 const { counts: menuCounts, refresh: refreshMenuCounts } = useRemsMenuCounts();
 const countOf = (item) => (item.countKey ? menuCounts[item.countKey] || 0 : 0);
 const sectionCount = (section) => section.items.reduce((sum, item) => sum + countOf(item), 0);
