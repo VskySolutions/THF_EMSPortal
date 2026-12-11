@@ -413,9 +413,7 @@ const {
 // How many messages and emails sit behind each row's icons: one read per page.
 const { sync: syncCounts, conversationCount, conversationTip } = useRemsRowCounts();
 watch(rows, (list) => syncCounts(list.map((r) => r.remsId)));
-// Pending is preselected for a reader who has never changed or cleared these shortcuts: it is what is in play.
-useFilterMemory(pageKey, { roundStatus: toRef(filters, "roundStatus"), status: toRef(filters, "status") },
-  { roundStatus: "Pending" });
+useFilterMemory(pageKey, { roundStatus: toRef(filters, "roundStatus"), status: toRef(filters, "status") });
 // The dashboard's Approvals link asks for the reader's undecided tasks, over what was remembered.
 if (route.query.status) {
   filters.status = route.query.status;

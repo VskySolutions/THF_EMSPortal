@@ -162,19 +162,18 @@ public sealed class RemsEngagementController : ControllerBase
 
         var rows = items.Select(i =>
         {
-            // Nobody reviews their own request (RemsSetupAccess.MayReview), so it is never theirs to pick up.
             var isInitiator = i.CreatedById == me || i.OnBehalfOfUserId == me;
             var inReview = RemsRequestStatuses.IsWithAdmin(i.RequestStatus);
             // Whose turn it is: the reviewer's while it is in review, and whoever it was returned to after.
             var canManage = inReview
-                ? !isInitiator && (elevated || i.AdminAssignedToId == me)
+                ? elevated || i.AdminAssignedToId == me
                 : isInitiator || seesAll || i.ReturnedToUserId == me;
             return new RemsClientFormRow(
                 i.RemsId, i.RemsNumber, i.ClientName, i.ClientNameSuffix,
                 i.RequestStatus,
                 i.Submitted, i.SubmittedOnUtc,
                 RemsWorkspaceMapper.UserRef(i.AdminAssignedToId, names), RemsWorkspaceMapper.UserRef(i.CSEId, names),
-                CanPickUp: mayAssign && inReview && i.AdminAssignedToId is null && !isInitiator,
+                CanPickUp: mayAssign && inReview && i.AdminAssignedToId is null,
                 // The holder's own move. A Tenant Admin or Super Admin releases somebody else's instead.
                 CanHandBack: mayAssign && i.AdminAssignedToId is { } holder && holder == me,
                 NameOf(i.CreatedById), i.CreatedOnUtc, NameOf(i.UpdatedById), i.UpdatedOnUtc,
@@ -184,7 +183,6 @@ public sealed class RemsEngagementController : ControllerBase
                 MaconomyCustomerNumber: i.MaconomyCustomerNumber,
                 CanManage: canManage,
                 CanRelease: elevated && i.AdminAssignedToId is { } other && other != me,
-                IsOwnRequest: isInitiator,
                 Department: i.Department);
         });
 
@@ -345,9 +343,7 @@ public sealed class RemsEngagementController : ControllerBase
         else if (!RemsSetupAccess.CanCorrectIntake(User, rems, me))
         {
             return StatusCode(StatusCodes.Status403Forbidden, ApiResponseFactory.Forbidden(
-                RemsSetupAccess.MayReview(rems, me) || !RemsRequestStatuses.IsWithAdmin(rems.Status!.Value)
-                    ? "Only the reviewer holding this request, or a COP Admin, can correct a submitted form."
-                    : RemsSetupAccess.OwnRequestReason));
+                "Only the reviewer holding this request, or a COP Admin, can correct a submitted form."));
         }
 
         if (payload is null)
@@ -1408,7 +1404,7 @@ public sealed class RemsEngagementController : ControllerBase
             User, rems, me, await RemsSetupAccess.CoverForWorkAsync(_delegations, rems, me, cancellationToken))
             ? null
             : StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponseFactory.Forbidden(RemsSetupAccess.WorkDeniedReason(rems, me)));
+                ApiResponseFactory.Forbidden(RemsSetupAccess.WorkDeniedReason(rems)));
     }
 
     /// <summary>

@@ -665,12 +665,6 @@ public sealed class RemsRequestsController : ControllerBase
                 "Only a request waiting on COP Review can be picked up."));
         }
 
-        if (!RemsSetupAccess.MayReview(rems, me))
-        {
-            return StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponseFactory.Forbidden(RemsSetupAccess.OwnRequestReason));
-        }
-
         if (rems.AdminAssignedToId is { } holder && holder != me)
         {
             var holderNames = await _users.GetFullNamesAsync(new[] { holder }, cancellationToken);
@@ -831,7 +825,7 @@ public sealed class RemsRequestsController : ControllerBase
         if (!RemsSetupAccess.CanWork(User, rems, me, initiatorHasCover: false))
         {
             return StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponseFactory.Forbidden(RemsSetupAccess.WorkDeniedReason(rems, me)));
+                ApiResponseFactory.Forbidden(RemsSetupAccess.WorkDeniedReason(rems)));
         }
 
         // Who the admin is handing it to.
@@ -1468,7 +1462,7 @@ public sealed class RemsRequestsController : ControllerBase
         => privileged || IsMine(r, me);
 
     /// <summary>
-    /// Record-level EDIT: while a request is in review it is its reviewer's (never its initiator's), and
+    /// Record-level EDIT: while a request is in review it is its reviewer's, and
     /// <see cref="CanAct"/> decides the rest of the time.
     /// </summary>
     private bool MayEdit(RemsRequest r, Guid me, bool privileged)
@@ -2005,12 +1999,10 @@ public sealed class RemsRequestsController : ControllerBase
             // Not once it is with the approvers, or approved: the page would open every field read-only.
             CanEdit: canAct && !RemsRequestStatuses.IsFrozen(r.Status!.Value)
                 && User.HasPermission(Permissions.RemsRequestsUpdate),
-            // Not gated on CanAct, unlike everything around it: picking up is precisely the move made on
-            // somebody ELSE's request, and never on your own (RemsSetupAccess.MayReview).
+            // Not gated on CanAct, unlike everything around it: anybody may pick up a request nobody holds.
             CanPickUp: User.HasPermission(Permissions.RemsRequestsAssign)
                 && RemsRequestStatuses.IsWithAdmin(r.Status!.Value)
-                && r.AdminAssignedToId is null
-                && RemsSetupAccess.MayReview(r, me),
+                && r.AdminAssignedToId is null,
             CanDelete: IsDeletable(r) && MayDelete(r, me) && User.HasPermission(Permissions.RemsRequestsDelete),
             // Copy raises a request from this one's setup: the create permission, on anything the caller may read.
             CanCopy: User.HasPermission(Permissions.RemsRequestsCreate) && CanView(r, me, privileged),
@@ -2192,7 +2184,7 @@ public sealed class RemsRequestsController : ControllerBase
             IsCseLocked: client is not null
                 && RemsClientCse.IsLocked(client, rems.Id, await RemsClientCse.HoldersAsync(_users, rems.TenantId, cancellationToken)),
             CanWork: canWork,
-            WorkDeniedReason: canWork || frozen ? null : RemsSetupAccess.WorkDeniedReason(rems, me),
+            WorkDeniedReason: canWork || frozen ? null : RemsSetupAccess.WorkDeniedReason(rems),
             CanCorrectIntake: !frozen && !RemsDerived.IsIntakeNotNeeded(rems) && RemsSetupAccess.CanCorrectIntake(User, rems, me),
             IntakeNotNeeded: RemsDerived.IsIntakeNotNeeded(rems));
     }

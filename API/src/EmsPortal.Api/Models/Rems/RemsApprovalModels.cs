@@ -21,9 +21,7 @@ public sealed record RemsApproverList(
     // STATIC-APPROVAL-POLICY: whether the fixed rules apply, who the seats reserve, and why it cannot go yet.
     bool StaticRouting = false,
     IReadOnlyList<Guid>? ReservedApproverIds = null,
-    string? BlockedReason = null,
-    // Who holds a seat but is not asked, because they raised the request.
-    IReadOnlyList<RemsApproverSuggestion>? NotAsked = null);
+    string? BlockedReason = null);
 
 /// <summary>STATIC-APPROVAL-POLICY. The fixed rules as they resolve in this tenant.</summary>
 public sealed record RemsApprovalPolicyView(

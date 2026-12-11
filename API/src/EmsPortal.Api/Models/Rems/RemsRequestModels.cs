@@ -164,7 +164,7 @@ public sealed record RemsRowActions(
     bool CanCopy = false,
     /// <summary>A Tenant Admin or Super Admin may put a request somebody else holds back in the queue.</summary>
     bool CanRelease = false,
-    /// <summary>The caller raised this request (or had it raised for them), so its review is somebody else's.</summary>
+    /// <summary>The caller raised this request, or had it raised for them.</summary>
     bool IsOwnRequest = false,
     /// <summary>The caller holds an admin role (Admin, Tenant Admin, Super Admin): the reach a permission no longer tells apart.</summary>
     bool IsAdminRole = false);

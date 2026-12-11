@@ -424,16 +424,15 @@ const {
 // How many messages and emails sit behind each row's icons: one read per page.
 const { sync: syncCounts, conversationCount, emailCount, conversationTip, emailTip } = useRemsRowCounts();
 watch(rows, (list) => syncCounts(list.map((r) => r.id)));
-// Draft is preselected for a reader who has never changed or cleared these shortcuts.
 useFilterMemory("rems-partner", {
   ownership, status: toRef(filters, "status"), emsFormState: toRef(filters, "emsFormState")
-}, { status: REMS_STATUS.DRAFT });
+});
 // A dashboard card's link names the view it counted, so it wins over what was remembered.
 if ("status" in route.query) {
   filters.status = route.query.status || null;
 } else if (filters.status && !remsListStatuses("my").includes(filters.status)) {
   // A remembered status this list does not hold would list nothing.
-  filters.status = REMS_STATUS.DRAFT;
+  filters.status = null;
 }
 if ("status" in route.query) {
   filters.emsFormState = null;

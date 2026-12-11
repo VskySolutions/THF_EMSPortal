@@ -202,11 +202,6 @@ public sealed class RemsApprovalController : ControllerBase
                     ApiErrorCodes.ValidationFailed, "Validation failed.", "One or more selected approvers are not active users of this tenant."));
             }
 
-            if (requested.Any(uid => RemsSetupAccess.IsInitiator(rems, uid)))
-            {
-                return ConflictResult(CodeApproverReserved, "The person who raised this request cannot be added as its approver.");
-            }
-
             // STATIC-APPROVAL-POLICY: the seats already approve; picking one of them again is refused.
             var policy = await _policy.ForTenantAsync(tenantId, cancellationToken);
             if (policy.StaticRouting && requested.Intersect(RemsStaticApprovalRoute.ReservedUserIds(rems, policy)).Any())
@@ -354,7 +349,7 @@ public sealed class RemsApprovalController : ControllerBase
             User, request, me, await RemsSetupAccess.CoverForWorkAsync(_delegations, request, me, cancellationToken))
             ? null
             : StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponseFactory.Forbidden(RemsSetupAccess.WorkDeniedReason(request, me)));
+                ApiResponseFactory.Forbidden(RemsSetupAccess.WorkDeniedReason(request)));
     }
 
     // -------------------- Approver's own tasks --------------------
@@ -1098,7 +1093,7 @@ public sealed class RemsApprovalController : ControllerBase
         if (policy.StaticRouting)
         {
             var fixedRoute = RemsStaticApprovalRoute.Build(request, picked, policy);
-            return WithoutInitiator(request, fixedRoute with { Approvers = fixedRoute.Approvers.OrderBy(a => DisplayRank(a.Role)).ToList() });
+            return fixedRoute with { Approvers = fixedRoute.Approvers.OrderBy(a => DisplayRank(a.Role)).ToList() };
         }
 
         var managingShareholders = await ManagingShareholderIdsAsync(cancellationToken);
@@ -1111,28 +1106,7 @@ public sealed class RemsApprovalController : ControllerBase
             .OrderBy(a => DisplayRank(a.Role))
             .ToList();
 
-        return WithoutInitiator(request, new RemsApprovalRoute(approvers, null));
-    }
-
-    private const string OnlyInitiatorReason =
-        "Everyone who would approve this request raised it, and nobody approves their own request. Add another approver on the Approval tab.";
-
-    /// <summary>Nobody approves a request they raised: its initiator is left out of the route, whatever seat they hold.</summary>
-    private static RemsApprovalRoute WithoutInitiator(RemsRequest request, RemsApprovalRoute route)
-    {
-        if (route.BlockedReason is not null)
-        {
-            return route;
-        }
-
-        var notAsked = route.Approvers.Where(a => RemsSetupAccess.IsInitiator(request, a.UserId)).ToList();
-        if (notAsked.Count == 0)
-        {
-            return route;
-        }
-
-        var asked = route.Approvers.Except(notAsked).ToList();
-        return new RemsApprovalRoute(asked, asked.Count == 0 ? OnlyInitiatorReason : null, notAsked);
+        return new RemsApprovalRoute(approvers, null);
     }
 
     /// <summary>Where each role sits in the approver list, most senior first.</summary>
@@ -1214,30 +1188,25 @@ public sealed class RemsApprovalController : ControllerBase
         RemsRequest request, RemsApprovalRoute route, CancellationToken cancellationToken)
     {
         var approvers = route.Approvers;
-        var notAsked = route.NotAsked ?? Array.Empty<(Guid UserId, RemsApproverRole Role)>();
-        var names = await _users.GetFullNamesAsync(approvers.Concat(notAsked).Select(a => a.UserId), cancellationToken);
-        RemsApproverSuggestion Named((Guid UserId, RemsApproverRole Role) a)
-            => new(new RemsUserRef(a.UserId, names.TryGetValue(a.UserId, out var n) ? n : string.Empty), a.Role.ToString());
-        var suggestions = approvers.Select(Named).ToList();
+        var names = await _users.GetFullNamesAsync(approvers.Select(a => a.UserId), cancellationToken);
+        var suggestions = approvers
+            .Select(a => new RemsApproverSuggestion(
+                new RemsUserRef(a.UserId, names.TryGetValue(a.UserId, out var n) ? n : string.Empty), a.Role.ToString()))
+            .ToList();
 
         // Only the approvers somebody ADDED. The automatic ones — the managing shareholder, director, CSE, commission
         // recipients — are left out: the picker must not show back somebody who is on the list anyway.
         var selected = (await _requests.ListApproversAsync(request.Id, cancellationToken))
             .Select(a => a.UserId)
-            .Where(id => !RemsSetupAccess.IsInitiator(request, id))
             .ToList();
 
         // STATIC-APPROVAL-POLICY
         var policy = await _policy.ForTenantAsync(User.GetActiveTenantId(), cancellationToken);
         var reserved = policy.StaticRouting ? RemsStaticApprovalRoute.ReservedUserIds(request, policy) : Array.Empty<Guid>();
-        // The initiator is kept out of the picker too: they are never asked on their own request.
-        var notPickable = reserved
-            .Concat(new[] { request.CreatedById, request.OnBehalfOfUserId }.Where(id => id.HasValue).Select(id => id!.Value))
-            .Distinct().ToList();
 
         return new RemsApproverList(
             request.Id, RemsDerived.EngagementStatusOf(request).ToString(), suggestions, selected,
-            policy.StaticRouting, notPickable, route.BlockedReason, notAsked.Select(Named).ToList());
+            policy.StaticRouting, reserved, route.BlockedReason);
     }
 
     /// <summary>
