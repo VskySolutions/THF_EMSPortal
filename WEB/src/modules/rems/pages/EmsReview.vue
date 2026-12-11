@@ -109,8 +109,7 @@
 
       <template #body-cell-actions="cell">
         <q-td :props="cell">
-          <!-- Claiming the request: the first thing to do with one nobody holds, so it leads the row. Never offered on a request
-               the reader raised: its review is somebody else's. -->
+          <!-- Claiming the request: the first thing to do with one nobody holds, so it leads the row. -->
           <q-btn
             v-if="cell.row.canPickUp" type="a"
             flat round dense color="amber-8" icon="o_pan_tool_alt"
@@ -382,9 +381,7 @@ const {
 // How many messages and emails sit behind each row's icons: one read per page.
 const { sync: syncCounts, conversationCount, emailCount, conversationTip, emailTip } = useRemsRowCounts();
 watch(rows, (list) => syncCounts(list.map((r) => r.remsId)));
-// Opens on what is waiting to be picked up, for a reader who has not chosen otherwise.
-useFilterMemory("rems-ems-review", { assignment, requestStatus: toRef(filters, "requestStatus") },
-  { requestStatus: REMS_STATUS_WAITING_FOR_PICKUP });
+useFilterMemory("rems-ems-review", { assignment, requestStatus: toRef(filters, "requestStatus") });
 // A remembered status this list does not hold would list nothing.
 if (filters.requestStatus && reviewStatusOptions.value.length &&
   !reviewStatusOptions.value.some((o) => o.value === filters.requestStatus)) {
@@ -409,7 +406,7 @@ watch(rows, (list) => {
 });
 
 // ---- Picking a request up ----
-// A request becomes its reviewer's by that person taking it: anybody but whoever raised it.
+// A request becomes its reviewer's by that person taking it, whoever raised it.
 const pickingUp = ref(null);
 const pickUp = async (row) => {
   const ok = await confirm({

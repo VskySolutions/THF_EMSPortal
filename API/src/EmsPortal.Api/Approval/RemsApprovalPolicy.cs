@@ -94,10 +94,7 @@ internal sealed class RemsApprovalPolicy : IRemsApprovalPolicy
 }
 
 /// <summary>The approvers an engagement routes to, all asked together, or the reason it cannot be sent yet.</summary>
-public sealed record RemsApprovalRoute(
-    IReadOnlyList<(Guid UserId, RemsApproverRole Role)> Approvers, string? BlockedReason,
-    // The seats left out because their holder raised the request.
-    IReadOnlyList<(Guid UserId, RemsApproverRole Role)>? NotAsked = null);
+public sealed record RemsApprovalRoute(IReadOnlyList<(Guid UserId, RemsApproverRole Role)> Approvers, string? BlockedReason);
 
 /// <summary>
 /// The fixed approver list: commission recipients, the CSE, the department director, anyone added by hand

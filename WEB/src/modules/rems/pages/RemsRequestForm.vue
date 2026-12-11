@@ -717,10 +717,10 @@ const canAddNewClient = computed(() => has(Permissions.RemsClientsCreate));
 
 // The reviewer holding this request.
 const assignedAdminId = computed(() => request.value?.assignedAdmin?.id || null);
-// Raised by the reader, or for them: its review is then somebody else's, whatever role they hold.
+// Raised by the reader, or for them.
 const isOwnRequest = computed(() => isNew.value || !!request.value?.actions?.isOwnRequest);
 // The server's answer to "is the setup mine at this stage" (RemsSetupAccess.CanWork): the initiator while
-// it is with them, the reviewer holding it in review, an admin role around both — never the initiator in review.
+// it is with them, the reviewer holding it in review, an admin role around both.
 const canWork = computed(() => isNew.value || !!request.value?.canWork);
 
 // The client section belongs to the initiator while the request is theirs, and to its reviewer in review.
@@ -751,13 +751,8 @@ const lockedReason = computed(() => {
   if (status.value === REMS_STATUS.AWAITING_CUSTOMER && !canEditClient.value) {
     return "The intake form is with the client.";
   }
-  // Not the reader's at this stage: the server says why. One raised by the reader that they still hold
-  // (picked up before the rule) can only be handed back.
-  if (!isNew.value && !canWork.value && request.value?.workDeniedReason) {
-    return canHandBack.value && isOwnRequest.value
-      ? `${request.value.workDeniedReason} Hand it back so somebody else can pick it up.`
-      : request.value.workDeniedReason;
-  }
+  // Not the reader's at this stage: the server says why.
+  if (!isNew.value && !canWork.value && request.value?.workDeniedReason) return request.value.workDeniedReason;
   return "";
 });
 
@@ -1108,9 +1103,7 @@ const approvalNote = computed(() => {
   if (s === "Rejected") {
     return "The approvers declined and the setup is back with its initiator. Once revised, it is returned to the reviewer.";
   }
-  return isOwnRequest.value
-    ? "Whoever picks this request up on COP Review sends it for approval. You raised it, so that is somebody else."
-    : "Its reviewer sends this for approval once the client's intake has been reviewed.";
+  return "Its reviewer sends this for approval once the client's intake has been reviewed.";
 });
 
 // ---- Tabs (create / edit) ----

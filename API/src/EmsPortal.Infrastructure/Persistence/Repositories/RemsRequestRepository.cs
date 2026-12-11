@@ -933,16 +933,15 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
             .CountAsync(cancellationToken);
     }
 
-    // What waits on the caller on COP Review: what they could pick up (never their own request), what they
-    // hold, and what a reviewer has returned to them.
+    // What waits on the caller on COP Review: what they could pick up, what they hold, and what a reviewer
+    // has returned to them.
     public async Task<int> CountNeedingAdminAsync(Guid adminUserId, CancellationToken cancellationToken = default)
     {
         const string review = RemsRequestStatuses.AdminReview;
         const string confirmation = RemsRequestStatuses.AwaitingAdminConfirmation;
         const string returned = RemsRequestStatuses.ReturnedToInitiator;
-        var theirs = Requests.Where(r => r.CreatedById != adminUserId && r.OnBehalfOfUserId != adminUserId);
-        var waiting = await theirs.WhereStatus(RemsRequestStatuses.WaitingForPickup).CountAsync(cancellationToken);
-        var mine = await theirs
+        var waiting = await Requests.WhereStatus(RemsRequestStatuses.WaitingForPickup).CountAsync(cancellationToken);
+        var mine = await Requests
             .Where(r => r.AdminAssignedToId == adminUserId && (r.Status!.Value == review || r.Status!.Value == confirmation))
             .CountAsync(cancellationToken);
         var history = _dbContext.RemsStatusHistory;

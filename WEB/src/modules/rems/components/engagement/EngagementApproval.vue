@@ -63,19 +63,10 @@
           </q-item-section>
         </q-item>
       </q-list>
-      <div v-else-if="notAsked.length" class="text-validation q-pa-sm">{{ serverBlockedReason }}</div>
       <div v-else class="text-grey-6 q-pa-sm">
         No approvers yet. The automatic ones come from the firm and from the engagement itself — give
         somebody the Managing Shareholder role, name a CSE, pick a department that has a director, or add
         commission recipients. You can also add approvers above.
-      </div>
-
-      <div v-if="notAsked.length" class="row items-start no-wrap text-grey-8 text-body2 q-mt-sm">
-        <q-icon name="o_info" size="18px" class="q-mr-xs q-mt-xs" />
-        <div>
-          Not asked, because nobody approves a request they raised:
-          {{ notAsked.map((a) => `${a.user.name} (${roleOption(a.role).label})`).join(", ") }}.
-        </div>
       </div>
 
       <!-- Why the round cannot go out yet, where the button that would send it is. -->
@@ -159,8 +150,6 @@ const errorMsg = ref("");
 const staticRouting = ref(false);
 const reservedIds = ref([]);
 const serverBlockedReason = ref("");
-// Seat holders left out of the round because they raised the request.
-const notAsked = ref([]);
 
 // ---- Whether the round can actually go out ----
 // The splits divide one commission, so they must total 100%; every recipient is a required approver.
@@ -211,7 +200,6 @@ const adopt = (list) => {
   staticRouting.value = !!list?.staticRouting;
   reservedIds.value = list?.reservedApproverIds || [];
   serverBlockedReason.value = list?.blockedReason || "";
-  notAsked.value = list?.notAsked || [];
 };
 
 const load = async () => {
