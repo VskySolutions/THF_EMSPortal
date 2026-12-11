@@ -1,9 +1,8 @@
 namespace EmsPortal.Shared.Security;
 
 /// <summary>
-/// The platform system roles enforced by RBAC (SuperAdmin &gt; TenantAdmin), the seeded REMS operational
-/// roles (Partner/Admin), and the REMS SEAT roles a firm fills its engagements and approvals from. All
-/// other access is governed by custom, permission-based roles.
+/// The system roles: SuperAdmin and TenantAdmin, the REMS operational roles (Partner, Admin) and the
+/// REMS seat roles. All other access is governed by custom, permission-based roles.
 /// </summary>
 public static class Roles
 {
@@ -16,10 +15,8 @@ public static class Roles
     public const string Admin = "Admin";
 
     // ---- REMS seat roles ----
-    //
-    // What a person IS to the firm. Holding one makes them offerable in the picker that fills that seat
-    // on an engagement; the names carry spaces because the picker and the roles UI show them as they are.
-    // Every one of them grants the same COP set (Permissions.ForCopUser).
+    // What a person is to the firm: holding one offers them in that seat's picker. The names carry spaces
+    // because the UI shows them as they are. Each grants the same COP set (Permissions.ForCopUser).
     public const string Cse = "CSE";
     public const string EngagementExecutive = "Engagement Executive";
     public const string BillingManager = "Billing Manager";
@@ -33,7 +30,6 @@ public static class Roles
     /// <summary>A shareholder of the firm. It no longer approves; it grants the shared COP set, like every non-admin role.</summary>
     public const string Shareholder = "Shareholder";
 
-    // There is deliberately no Approver role: the "add approvers" picker offers every user in the tenant,
-    // because an engagement can need a signature from anyone. Deciding an approval task is authorised by
-    // OWNING the task, never by a role.
+    // There is deliberately no Approver role: any user can be added as an approver, and deciding a task is
+    // authorised by owning it.
 }

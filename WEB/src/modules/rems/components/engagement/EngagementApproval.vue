@@ -154,9 +154,8 @@ const approvers = ref([]);
 const loading = ref(false);
 const errorMsg = ref("");
 
-// ---- STATIC-APPROVAL-POLICY ----
-// Whether the fixed rules apply, who the seats reserve (kept out of the picker), and why the server says
-// the round cannot go out yet.
+// STATIC-APPROVAL-POLICY: whether the fixed rules apply, who the seats reserve (kept out of the picker)
+// and why the server says the round cannot go out yet.
 const staticRouting = ref(false);
 const reservedIds = ref([]);
 const serverBlockedReason = ref("");
@@ -164,8 +163,7 @@ const serverBlockedReason = ref("");
 const notAsked = ref([]);
 
 // ---- Whether the round can actually go out ----
-// The commission splits divide ONE commission, so a set of them that comes to 90% leaves a tenth of it
-// allocated to nobody — and every recipient is a required approver.
+// The splits divide one commission, so they must total 100%; every recipient is a required approver.
 const round2 = (n) => Math.round(n * 100) / 100;
 const commissionTotal = computed(() => round2(
   (props.engagement.commissionSplits || []).reduce((sum, s) => sum + (Number(s.percentage) || 0), 0)));

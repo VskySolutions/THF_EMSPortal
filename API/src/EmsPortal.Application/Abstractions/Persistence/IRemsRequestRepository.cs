@@ -15,9 +15,8 @@ public interface IRemsRequestRepository
     Task<RemsRequest?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Everything the setup, submission and approval screens read: the request's option items and seats,
-    /// its contract, personnel rates, marketing methods, commission splits, tax due dates, picked
-    /// approvers and files, and the client's full graph.
+    /// Everything the setup, submission and approval screens read: the request with its option items, seats,
+    /// contract, rates, marketing, commission, tax dates, approvers and files, and the client's full graph.
     /// </summary>
     Task<RemsRequest?> GetWorkspaceAsync(Guid id, CancellationToken cancellationToken = default);
 
@@ -101,13 +100,7 @@ public interface IRemsRequestRepository
     Task AddEmailEventAsync(RemsEmailEvent emailEvent, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RemsEmailEvent>> ListEmailEventsAsync(Guid remsId, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// How many conversation messages and email-log entries each of the given requests has, for the
-    /// counts on a list's row actions. A request with neither is left out.
-    /// </summary>
-    /// <summary>
-    /// The menu's My Requests number: the user's own drafts.
-    /// </summary>
+    /// <summary>The menu's My Requests number: the user's own drafts.</summary>
     Task<int> CountNeedingInitiatorAsync(Guid userId, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -116,6 +109,10 @@ public interface IRemsRequestRepository
     /// </summary>
     Task<int> CountNeedingAdminAsync(Guid adminUserId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// How many conversation messages and email-log entries each of the given requests has, for the
+    /// counts on a list's row actions. A request with neither is left out.
+    /// </summary>
     Task<IReadOnlyDictionary<Guid, (int Conversation, int Emails)>> CountRowActivityAsync(
         IReadOnlyCollection<Guid> remsIds, bool withEmails, CancellationToken cancellationToken = default);
     Task<RemsEmailEvent?> GetSentEventByProviderMessageIdUnscopedAsync(string providerMessageId, CancellationToken cancellationToken = default);

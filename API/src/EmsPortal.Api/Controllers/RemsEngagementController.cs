@@ -19,11 +19,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace EmsPortal.Api.Controllers;
 
 /// <summary>
-/// REMS engagement workspace backend (WO-114 Part A + B): the submitted-form view, the editable
-/// client/entity/engagement workspace, the audit/government/tax conditional details. The request is one
-/// row now: the engagement is its setup columns and the entity is its client, so the id on an
-/// <c>engagements/{id}</c> route is the REMS id and the id on an <c>entities/{entityId}</c> route is the
-/// client id.
+/// REMS engagement workspace backend (WO-114 Part A + B). The engagement is the request's own setup and the
+/// entity is its client: <c>engagements/{id}</c> takes the REMS id, <c>entities/{entityId}</c> the client id.
 /// </summary>
 [ApiController]
 [LoadMaconomyClients]
@@ -61,8 +58,6 @@ public sealed class RemsEngagementController : ControllerBase
     private readonly IOptionCodeResolver _codes;
     // STATIC-APPROVAL-POLICY
     private readonly IRemsApprovalPolicy _policy;
-    private readonly IMaconomyCustomerSyncService _customerSync;
-    private readonly IMaconomyJobSyncService _jobSync;
     private readonly IMaconomyClientDirectory _directory;
     private readonly RemsClientIntake _intake;
     private readonly RemsIntakeSubmission _submission;
@@ -81,15 +76,11 @@ public sealed class RemsEngagementController : ControllerBase
         IActivityEventWriter activity,
         IOptionCodeResolver codes,
         IRemsApprovalPolicy policy,
-        IMaconomyCustomerSyncService customerSync,
-        IMaconomyJobSyncService jobSync,
         IMaconomyClientDirectory directory,
         RemsClientIntake intake,
         RemsIntakeSubmission submission)
     {
         _policy = policy;
-        _customerSync = customerSync;
-        _jobSync = jobSync;
         _directory = directory;
         _intake = intake;
         _submission = submission;
@@ -168,7 +159,6 @@ public sealed class RemsEngagementController : ControllerBase
         var mayAssign = User.HasPermission(Permissions.RemsRequestsAssign);
         // Copy raises a request, so it takes the create permission; nothing on this list is a draft, so every row is readable.
         var mayCopy = User.HasPermission(Permissions.RemsRequestsCreate);
-        var syncStatuses = await SyncStatusesAsync(items, cancellationToken);
 
         var rows = items.Select(i =>
         {
@@ -182,14 +172,12 @@ public sealed class RemsEngagementController : ControllerBase
             return new RemsClientFormRow(
                 i.RemsId, i.RemsNumber, i.ClientName, i.ClientNameSuffix,
                 i.RequestStatus,
-                HasForm: true, i.Submitted, i.SubmittedOnUtc,
+                i.Submitted, i.SubmittedOnUtc,
                 RemsWorkspaceMapper.UserRef(i.AdminAssignedToId, names), RemsWorkspaceMapper.UserRef(i.CSEId, names),
                 CanPickUp: mayAssign && inReview && i.AdminAssignedToId is null && !isInitiator,
                 // The holder's own move. A Tenant Admin or Super Admin releases somebody else's instead.
                 CanHandBack: mayAssign && i.AdminAssignedToId is { } holder && holder == me,
                 NameOf(i.CreatedById), i.CreatedOnUtc, NameOf(i.UpdatedById), i.UpdatedOnUtc,
-                MaconomySyncStatus: syncStatuses.TryGetValue(i.RemsId, out var sync) ? sync.Customer : null,
-                MaconomyJobSync: sync.Job,
                 CopiedFromRemsNumber: i.CopiedFromRemsNumber,
                 CanCopy: mayCopy,
                 IntakeReused: i.IntakeReused,
@@ -263,9 +251,8 @@ public sealed class RemsEngagementController : ControllerBase
     }
 
     /// <summary>
-    /// The intake form as the request page shows it (AC-REMS-013.2/3): the client's answers as plain
-    /// fields, rebuilt from the client's rows — a completed intake, this request's own or the one on file
-    /// from an earlier request, or what the client has saved so far while the form is out with them.
+    /// The intake form as the request page shows it (AC-REMS-013.2/3): a completed intake (this request's or
+    /// the one on file), or what the client has saved so far while the form is out.
     /// </summary>
     [HttpGet("requests/{remsId:guid}/submission")]
     // Open to every signed-in user: the read-only request page is the firm's. GuardCanRead keeps a draft to
@@ -407,9 +394,8 @@ public sealed class RemsEngagementController : ControllerBase
     }
 
     /// <summary>
-    /// There is something to show: a completed intake (this request's own, or the client's on file), or the
-    /// form out with the client and whatever they have saved so far. Never for an existing Maconomy customer
-    /// who was not asked for one.
+    /// A completed intake (this request's or the client's on file) or a form out with the client. Never for
+    /// an existing Maconomy customer who was not asked for one.
     /// </summary>
     private static bool HasIntakeToShow(RemsRequest rems)
         => !RemsDerived.IsIntakeNotNeeded(rems)
@@ -762,7 +748,7 @@ public sealed class RemsEngagementController : ControllerBase
             _clients.RemoveContact(contact);
         }
 
-        // Upsert each supplied contact by role. IsRequired is a rule of the entity type now, not stored.
+        // Upsert each supplied contact by role. IsRequired is a rule of the entity type, not stored.
         foreach (var (code, roleId, input) in desired)
         {
             var contact = existing.FirstOrDefault(c => c.ContactRoleId == roleId);
@@ -996,9 +982,8 @@ public sealed class RemsEngagementController : ControllerBase
             return refusal!;
         }
 
-        // The rate card's levels are codes off the REMS.PersonnelLevel list, resolved before anything is
-        // written: a code the list does not carry is refused, not dropped on the floor.
-        // No rate card in the request leaves the stored one alone: the card is hidden on the form.
+        // Rate card levels are REMS.PersonnelLevel codes, resolved first: an unknown code is refused.
+        // No rate card in the request leaves the stored one alone (the card is hidden on the form).
         var desiredRates = new Dictionary<Guid, decimal>();
         foreach (var rate in request.PersonnelRates ?? new())
         {
@@ -1064,9 +1049,8 @@ public sealed class RemsEngagementController : ControllerBase
     }
 
     /// <summary>
-    /// The contract dates and terms are what the client declared, on the contract the request runs under:
-    /// the one it points at, else the client's current one, else a new current one when there is anything
-    /// to put on it.
+    /// Writes the declared contract dates and terms to the contract the request points at, else the client's
+    /// current one, else a new current one when there is anything to put on it.
     /// </summary>
     private async Task WriteContractAsync(RemsRequest rems, UpdateRemsGovernmentDetailRequest request, CancellationToken cancellationToken)
     {
@@ -1450,8 +1434,8 @@ public sealed class RemsEngagementController : ControllerBase
     }
 
     /// <summary>
-    /// The request a client edit is made under. A client can have several requests now; the newest is
-    /// the one being worked, and it is what the write guard and the activity log speak of.
+    /// The request a client edit is made under: the client's newest, which is what the write guard and
+    /// the activity log speak of.
     /// </summary>
     private async Task<RemsRequest?> RequestOfClientAsync(Guid clientId, CancellationToken cancellationToken)
         => (await _requests.ListByClientAsync(clientId, cancellationToken)).FirstOrDefault();
@@ -1467,55 +1451,6 @@ public sealed class RemsEngagementController : ControllerBase
         {
             await _directory.HydrateAsync(relationship.RelatedClient, cancellationToken);
         }
-    }
-
-    /// <summary>
-    /// The sync chip per list row. The state lives on the client now and the row does not carry it, so
-    /// the rows that can show one — a Maconomy customer's, or an approved request's — are read back.
-    /// </summary>
-    /// <summary>
-    /// The two Maconomy chips per row, for the rows that can carry one: the customer status word and the
-    /// job view. Each needs the request itself, so only approved rows and Maconomy clients are read.
-    /// </summary>
-    private async Task<Dictionary<Guid, (string? Customer, RemsMaconomyJobSyncView? Job)>> SyncStatusesAsync(
-        IReadOnlyList<RemsClientFormItem> items, CancellationToken cancellationToken)
-    {
-        var statuses = new Dictionary<Guid, (string? Customer, RemsMaconomyJobSyncView? Job)>();
-        var candidates = items
-            .Where(i => i.MaconomyCustomerNumber is not null || i.RequestStatus == RemsRequestStatuses.Approved)
-            .ToList();
-        if (candidates.Count == 0)
-        {
-            return statuses;
-        }
-        var jobContext = User.GetActiveTenantId() is { } tenantId
-            ? await _jobSync.GetContextAsync(tenantId, cancellationToken)
-            : MaconomyJobSyncContext.None;
-        foreach (var item in candidates)
-        {
-            var rems = await _requests.GetByIdAsync(item.RemsId, cancellationToken);
-            if (rems is null)
-            {
-                continue;
-            }
-            // Only the status word is read here; the flags For() also works out belong to the request page.
-            var customer = rems.Client is { } client
-                ? RemsMaconomySyncViews.For(rems, _customerSync.IsStale(client), enabled: false, canManage: false)?.Status
-                : null;
-            RemsMaconomyJobSyncView? job = null;
-            if (item.RequestStatus == RemsRequestStatuses.Approved)
-            {
-                string? syncedBy = null;
-                if (rems.MaconomyJobSyncedById is { } by)
-                {
-                    var names = await _users.GetFullNamesAsync(new[] { by }, cancellationToken);
-                    names.TryGetValue(by, out syncedBy);
-                }
-                job = RemsMaconomyJobSyncViews.ForListed(rems, jobContext, _jobSync.IsStale(rems), canManage: true, syncedBy);
-            }
-            statuses[item.RemsId] = (customer, job);
-        }
-        return statuses;
     }
 
     private async Task<Guid?> MappedDirectorAsync(string? department, CancellationToken cancellationToken)
@@ -1658,10 +1593,7 @@ public sealed class RemsEngagementController : ControllerBase
         address.PostalCode = Normalize(input.Zip);
     }
 
-    /// <param name="sourceRemsId">
-    /// The request whose engagement setup captured this contact, recorded as the person's provenance —
-    /// otherwise they are indistinguishable in the Person list from somebody onboarded deliberately.
-    /// </param>
+    /// <param name="sourceRemsId">The request whose setup captured this contact, recorded as the person's provenance.</param>
     private static Person NewContactPerson(RemsEntityContactInput input, Guid tenantId, Guid sourceRemsId)
     {
         var person = new Person

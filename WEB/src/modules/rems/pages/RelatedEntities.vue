@@ -128,9 +128,8 @@
 
       <template #body-cell-actions="cell">
         <q-td :props="cell">
-          <!-- The same four a REMS request carries on every other list, in the same order and worded the
-               same way: read it (everybody's), work it (Edit or Manage), see what the client has been told,
-               talk about it. -->
+          <!-- The same four actions a request carries on every other list: read it, work it (Edit or Manage),
+               see what the client has been told, talk about it. -->
           <q-btn flat round dense color="primary" icon="o_visibility" :to="requestRoute(cell.row)">
             <q-tooltip>View</q-tooltip>
           </q-btn>
@@ -140,9 +139,8 @@
           >
             <q-tooltip>{{ workActionFor(cell.row.requestStatus).label }}</q-tooltip>
           </q-btn>
-          <!-- Every row here has a submitted form, so there is always a log to read — unlike My Requests,
-               where the action waits until something has actually been sent. Except a request that reused
-               the client's intake on file, which emailed nothing. -->
+          <!-- Every row here has a submitted form, so there is always a log to read, except on a request that
+               reused the client's intake on file, which emailed nothing. -->
           <q-btn
             v-if="canReadEmailLog && !cell.row.intakeReused" type="a"
             flat round dense color="primary" icon="o_mark_email_read" @click.stop="openEmailLog(cell.row)"
@@ -253,9 +251,8 @@ onMounted(async () => {
   }
 });
 
-// The REMS number and the related clients' names are covered by the quick search, so neither gets a filter
-// box; the client is a dropdown of the clients on the list, every date column filters as a From/To range,
-// and Related Clients is a count with no filter worth offering.
+// The REMS number and related clients' names are covered by the quick search; the client is a dropdown
+// and every date column filters as a From/To range.
 const columns = computed(() => [
   { name: "remsNumber", label: `${siteName.value} ID`, field: "remsNumber", align: "left", sortable: true, default: true },
   { name: "clientName", label: "Client Name", field: "clientName", align: "left", sortable: true, default: true, filterOptions: clientFilterOptions.value, filterMultiple: true },
@@ -351,8 +348,7 @@ const reload = debounce(() => { pagination.value.page = 1; load(); }, 300);
 watch([search, filters, extras], reload, { deep: true });
 
 // ---- The reader's own marks on these rows ----
-// A pin floats a row to the top and a colour tints it, both stored against the USER — nobody else sees
-// either.
+// A pin floats a row to the top and a colour tints it; both are stored per user and nobody else sees them.
 const { has } = usePermissions();
 const canMarkRows = computed(() => has(Permissions.RemsRequestsRead));
 
@@ -397,8 +393,7 @@ const requestRoute = (row) => ({ name: "rems_request", params: { id: row.remsId 
 const editRoute = (row) => ({ name: "rems_request_edit", params: { id: row.remsId } });
 
 // ---- Email log ----
-// The client's side of the correspondence: every intake-form email sent for this request and what the
-// provider reported back.
+// Every intake-form email sent for this request and what the provider reported back.
 const canReadEmailLog = computed(() => has(Permissions.RemsEmailLogRead));
 const emailLogOpen = ref(false);
 const emailLogId = ref(null);
@@ -410,8 +405,7 @@ const openEmailLog = (row) => {
 };
 
 // ---- Conversation ----
-// The REQUEST's thread, the same one every other REMS surface opens — so a message left here reaches the
-// initiator, the admins and the approvers rather than being visible only from this list.
+// The request's thread, the same one every other COP screen opens.
 const conversationOpen = ref(false);
 const conversationId = ref(null);
 const conversationSubtitle = ref("");

@@ -1,9 +1,8 @@
 namespace EmsPortal.Shared.Security;
 
 /// <summary>
-/// The platform permission catalogue. Custom roles (RBAC) are composed of these
-/// permission keys; API endpoints are gated by them (replacing fixed role policies
-/// over the RBAC rollout). Keys are stable strings of the form "area.action".
+/// The platform permission catalogue: roles are composed of these keys and API endpoints are gated by
+/// them. Keys are stable strings of the form "area.action".
 /// </summary>
 public static class Permissions
 {
@@ -98,28 +97,18 @@ public static class Permissions
     public const string RemsEngagementsManage = "rems.engagements.manage";
     /// <summary>Initiate/route a REMS approval round.</summary>
     public const string RemsApprovalsSend = "rems.approvals.send";
-    // There is deliberately no "act on an approval task" permission. Approver-ness is data, not a role —
-    // the CSE, each commission recipient and anyone added on the Approval tab become approvers, and any
-    // role can end up in one of those seats. A permission gate could therefore contradict the engagement
-    // data and lock a real approver out of a task created for them. Ownership is the check instead:
-    // RemsApprovalController requires an authenticated caller and ApproverId == caller on every task.
+    // There is deliberately no "act on an approval task" permission: approver-ness is data, and any role
+    // can end up in a seat. RemsApprovalController checks ApproverId == caller on every task instead.
     /// <summary>Read the REMS email log.</summary>
     public const string RemsEmailLogRead = "rems.emailLog.read";
 
     /// <summary>
-    /// Configure REMS for the tenant: which user directs each department, and whatever else becomes
-    /// tenant-wide REMS setup. Separate from <see cref="RemsEngagementsManage"/> on purpose — working the
-    /// engagements that flow through a configuration is not the same right as deciding the configuration,
-    /// and everybody holds the former.
+    /// Configure REMS for the tenant, such as who directs each department. Separate from
+    /// <see cref="RemsEngagementsManage"/>, which everybody holds.
     /// </summary>
     public const string RemsSettingsManage = "rems.settings.manage";
 
-    /// <summary>
-    /// Arrange REMS delegation on somebody ELSE's behalf — naming who may prepare and send a person's
-    /// requests while they are away. Naming your OWN delegates is self-service and needs no permission.
-    /// Its own key rather than users.write: handing one person another's work is a REMS decision, and
-    /// the right to edit an account says nothing about it.
-    /// </summary>
+    /// <summary>Arrange REMS delegation on somebody else's behalf; naming your own delegates needs no permission.</summary>
     public const string RemsDelegationsManage = "rems.delegations.manage";
 
     /// <summary>Every defined permission key.</summary>
@@ -151,12 +140,8 @@ public static class Permissions
         // Deleting persons stays Super-Admin-only (PersonsDelete intentionally excluded here).
         PersonsRead, PersonsWrite,
         UsersRead, UsersWrite, UsersResetPassword, UsersDelete, UsersGroupManagement,
-        // Tenant Admins manage the roles of users in their OWN tenant, and build roles of their own to
-        // assign. The permission alone is not the whole boundary. UsersController confines them to their
-        // active tenant, refuses to grant the Super Admin role, refuses a Super Admin target, and refuses
-        // a role another tenant owns; RolesController confines roles.write to the roles their own tenant
-        // owns — the platform roles, this one included, stay a Super Admin's to change — and holds the
-        // keys they may put in one inside the tenant ceiling (ADR-003).
+        // Tenant Admins manage roles in their own tenant only. The rest of that boundary is enforced in
+        // UsersController and RolesController (ADR-003).
         RolesRead, RolesWrite, RolesAssign,
         // Tenant Admins manage Permission Groups within their own tenant.
         GroupsManage,
@@ -183,8 +168,7 @@ public static class Permissions
     };
 
     /// <summary>
-    /// The one COP set every role below Tenant Admin carries: raise a request (new clients included), send
-    /// it, pick one up, work it and route it for approval. Who may do what to WHICH request is a record
+    /// The one COP set every role below Tenant Admin carries. Who may do what to which request is a record
     /// rule (RemsSetupAccess), not a key.
     /// </summary>
     public static IReadOnlyList<string> ForCopUser() => new[]
@@ -200,10 +184,8 @@ public static class Permissions
         => ForCopUser().Concat(new[] { RemsSettingsManage, RemsDelegationsManage }).ToArray();
 
     /// <summary>
-    /// The seeded permission set for a system role name (SuperAdmin/TenantAdmin, the REMS operational
-    /// roles Partner/Admin, and the seat roles), or an empty set for any other name (including custom
-    /// roles). Used as the fallback when an assignment carries no explicit permission keys and when a
-    /// caller holds only a role claim (API-key callers, pre-RBAC tokens).
+    /// The seeded permission set for a system role name; empty for any other name, custom roles included.
+    /// The fallback when an assignment carries no keys or a caller holds only a role claim.
     /// </summary>
     public static IReadOnlyList<string> ForSystemRole(string? roleName) => roleName switch
     {

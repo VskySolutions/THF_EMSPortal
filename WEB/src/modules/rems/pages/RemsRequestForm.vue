@@ -26,9 +26,8 @@
       </template>
 
       <template #actions>
-        <!-- EVERY action on the request lives here, and every one is the same kind of button — a labelled
-             rectangle with its icon: outlined for the reads and the secondary moves, filled for the one move
-             the stage is about. Back, beside them, is that shape on every page. -->
+        <!-- Every action on the request lives here as a labelled button: outlined for the reads and secondary
+             moves, filled for the one move the stage is about. -->
         <div class="rf-head">
           <!-- The read-only page offers Conversation, Copy and Back and nothing else: every move on the request
                is made from the form, which the lists open as Edit or Manage. -->
@@ -37,9 +36,8 @@
             @click="conversationOpen = true"
           />
           <template v-if="isEditing">
-            <!-- The reads: the whole request on one page; what the client has been sent and whether it
-                 landed; what has HAPPENED to the request, as against what it says; and the client's own form
-                 link, for chasing them by any means other than the portal. -->
+            <!-- The reads: the whole request on one page, what the client was sent, what has happened to the
+                 request, and the client's own form link. -->
             <q-btn v-if="request" outline no-caps color="primary" icon="o_visibility" label="View" :to="viewRoute">
               <q-tooltip>The whole request on one page, read-only</q-tooltip>
             </q-btn>
@@ -82,9 +80,8 @@
               <q-tooltip>Take this request on — its engagement setup becomes yours to work</q-tooltip>
             </q-btn>
 
-            <!-- The workflow moves: each one hands the request to somebody else. -->
-            <!-- Submitting to the client belongs at the end of the tabs, where the work it completes is; it
-               is up here only on a request with no tabs past the first. -->
+            <!-- The workflow moves: each one hands the request to somebody else. Submit to Client is up here only
+                 on a request with no tabs past the first; otherwise it sits at the end of the tabs. -->
             <q-btn
               v-if="canSendToClient && !hasFinishTab" unelevated no-caps color="teal-7" icon="o_send"
               label="Submit to Client" :disable="!readyToSend" @click="openSend"
@@ -192,8 +189,7 @@
       </q-banner>
 
       <!-- ─── The workspace: the client's answers beside the referral being built from them ────────── -->
-      <!-- Once the client has submitted, this page is two things read against each other — what they told
-           us, and what the firm is filling in on the strength of it. -->
+      <!-- Once the client has submitted, their answers are read beside what the firm is filling in. -->
       <div ref="workRef" class="rf-work" :class="{ 'rf-work--split': showSubmittedPane }">
         <template v-if="showSubmittedPane">
           <div class="rf-work__pane" :style="{ flexBasis: `${splitPct}%` }">
@@ -245,16 +241,13 @@
               <q-separator />
               <div class="rf-section__body">
                 <detail-grid :rows="clientRows" />
-                <!-- Posting the client to Maconomy. Standalone from the approval above it, so it has its own
-                     line and its own reason when it failed. Read-only here: Sync now lives on the Approvals
-                     list and the Maconomy settings page. Shown only on a request whose client is posted at all. -->
+                <!-- Posting the client to Maconomy: read-only here (Sync now is on the Approvals list and the Maconomy
+                     settings page). Shown only on a request whose client is posted at all. -->
                 <div v-if="request?.maconomySync" class="rf-maconomy-sync q-mt-md">
                   <maconomy-sync-chip :sync="request.maconomySync" />
                   <span class="text-body2 text-grey-8">{{ maconomySyncNote }}</span>
                 </div>
-                <!-- The engagement as a Maconomy job. Read-only here too: Sync job now lives in the lists'
-                     Actions column and on the Maconomy settings page's Job tab. Shown once the request is
-                     approved. -->
+                <!-- The engagement as a Maconomy job, read-only here too. Shown once the request is approved. -->
                 <div v-if="request?.maconomyJobSync" class="rf-maconomy-sync q-mt-sm">
                   <maconomy-sync-chip kind="job" :sync="request.maconomyJobSync" />
                   <span class="text-body2 text-grey-8">{{ maconomyJobSyncNote }}</span>
@@ -305,9 +298,8 @@
             </q-card>
 
             <!-- ---------- Approval ---------- -->
-            <!-- Who the engagement routes to, as the admins see it, and every round that has been sent with
-                 every signature on it. Everybody gets the rounds once the client's intake is in; the approver
-                 list itself is readable by the admins alone. -->
+            <!-- Every round that has been sent, once the client's intake is in; the approver list itself is the
+                 admins' alone. -->
             <q-card v-if="showApprovalOnView" flat bordered class="rf-card rf-section">
               <div class="rf-section__head">
                 <q-icon name="o_approval" size="20px" color="primary" />
@@ -519,9 +511,8 @@
 
 <script setup>
 import { formatPhone } from "utils/phoneNumber";
-// THE REMS form: one component behind two pages — the read-only request, in sections, and the tabbed
-// form it is created and edited on. The read-only page is everybody's and offers Conversation, Copy and
-// Back alone; every move on the request is made from the form, which the lists open as Edit or Manage.
+// The COP request form: one component behind two pages. The read-only page is everybody's (Conversation,
+// Copy, Back); every move is made from the tabbed form, which the lists open as Edit or Manage.
 import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
 import { useRoute, useRouter, onBeforeRouteLeave } from "vue-router";
 import { remsApi, getApiErrorMessage, webUrl } from "services/api";
@@ -718,7 +709,7 @@ const isReworkStage = computed(() => REMS_REWORK_STATUSES.includes(status.value)
 const frozen = computed(() =>
   [REMS_STATUS.PENDING_APPROVAL, REMS_STATUS.APPROVED].includes(status.value));
 
-// An admin ROLE (Admin, Tenant Admin, Super Admin). Everybody holds the review permissions now, so the
+// An admin role (Admin, Tenant Admin, Super Admin). Everybody holds the review permissions, so the
 // role is what tells the wider reach apart.
 const isAdmin = seesAllRequests;
 // Filing a brand-new client is a right of its own; without it the client block is search-only.
@@ -775,10 +766,8 @@ const noEngagementNote = computed(() => (workspaceDenied.value
   : "This request has no engagement on file. It was raised before the setup moved onto this page."));
 
 // ---- Actions available now ----
-// None of them apply to a request that does not exist yet: they all act on a saved record.
-// A client fills the intake form once. The server says which finishing move a draft gets: Submit to Client
-// for a client with nothing on file, Submit for review for one whose intake is on file or on its way in on
-// another request (then blocked, with the reason, until it is).
+// All act on a saved record. The server says which finishing move a draft gets: Submit to Client where
+// the form has to go out, else Submit for review (blocked, with the reason, while an intake is on its way).
 const canSendToClient = computed(() => !!request.value?.canSendToClient);
 const canSubmitForReview = computed(() => !!request.value?.canSubmitForReview);
 // The client's intake on file, whichever request it came in on; and whether THIS request reused it.
@@ -916,8 +905,7 @@ const sendBlockedReason = computed(() => {
   if (!setupForm.entityType) {
     return "Choose an entity type under Client Information — it decides what the client is asked.";
   }
-  // Required now, where it used to be optional. It is how the engagement is classified and reported on,
-  // and a client whose trade nobody recorded at intake is one nobody goes back and records it for.
+  // Required: it is how the engagement is classified and reported on.
   if (!setupForm.industry) {
     return "Choose an industry under Client Information — the Entity Type beside it narrows the list.";
   }
@@ -935,9 +923,8 @@ const hasSubmission = computed(() => request.value?.clientSubmissionState === "S
 const formOut = computed(() => !isNew.value && !!request.value?.formSent && !hasSubmission.value);
 
 // ---- The intake pane ----
-// Shown whenever there is an intake to show, in BOTH modes: a submission (this request's own, or the
-// client's on file, carried over); the client's on-file answers on a returning client's draft, read-only;
-// or, while the form is out with them, whatever they have saved so far.
+// Shown in both modes whenever there is an intake to show: a submission, the client's on-file answers
+// (read-only on a draft), or what they have saved so far while the form is out.
 const showSubmittedPane = computed(() =>
   !isNew.value && !intakeNotNeeded.value && (hasSubmission.value || formOut.value ||
     (!!intakeOnFile.value && status.value === REMS_STATUS.DRAFT)));
@@ -946,16 +933,14 @@ const showSubmittedPane = computed(() =>
 // CSE, the REMS Admins and the elevated roles.
 const completingIntake = computed(() => formOut.value && !!request.value?.canCompleteIntake);
 
-// Whether the client's answers are this caller's to write: the reviewer holding the request (or an admin
-// role) corrects a submission; the people on the request complete a form that is out. Nobody touches a
-// returning client's on-file answers on a draft.
+// Whether the client's answers are this caller's to write: the reviewer (or an admin role) corrects a
+// submission; the people on the request complete a form that is out. On-file answers on a draft are read-only.
 const canEditSubmission = computed(() =>
   showSubmittedPane.value && !frozen.value &&
   (hasSubmission.value ? !!request.value?.canCorrectIntake : completingIntake.value));
 
-// Whether the form has anything for this user at all: a section to edit, or a move to make. The lists
-// offer Edit / Manage on the server's twin of this answer; this is what sends a reader with neither back
-// to the read-only page.
+// Whether the form has anything for this user: a section to edit or a move to make. A reader with
+// neither is sent back to the read-only page.
 const canManage = computed(() =>
   canEditAnything.value || canEditSubmission.value || canPickUp.value || canHandBack.value ||
   canSendBack.value || canReturnToAdmin.value || canSendToClient.value || canSubmitForReview.value ||
@@ -1101,9 +1086,8 @@ const cseHint = computed(() => (cseOptions.value.length
   : "Nobody holds the \"CSE\" role — assign it on a user's page in Administration → Users."));
 
 // ---- The Approval section ----
-// Not before the client has answered: the round is run on their intake, so until the form is in there is
-// nothing here to route or to read. From then on the approver list is its reviewer's and the admin roles';
-// everybody else on the request reads the note and the rounds.
+// Not before the client's intake is in. From then on the approver list is the reviewer's and the admin
+// roles'; everybody else on the request reads the note and the rounds.
 const ROUND_OPENED = ["PendingApproval", "Approved", "Rejected"];
 const approvalStarted = computed(() => ROUND_OPENED.includes(engagement.value?.status));
 const canManageApproval = computed(() =>
@@ -1197,9 +1181,8 @@ const atFinishTab = computed(() =>
 // Finishing does not REPLACE stepping on.
 const showNext = computed(() => !!nextTab.value);
 
-// ---- View mode: the same fields, as a record rather than a form ----
-// Resolved through the same option lists the pickers use, so a code the tenant has relabelled reads the
-// same in both modes — and an unknown code shows itself rather than rendering blank.
+// ---- View mode: the same fields, as a record ----
+// Resolved through the pickers' option lists, so a relabelled code reads the same and an unknown one shows itself.
 const labelOf = (options, value) =>
   (value ? options.find((o) => o.value === value)?.label || value : "");
 
@@ -1240,15 +1223,6 @@ const clientRows = computed(() => [
   // Read off the request rather than a picker: nobody chooses this, somebody picks the request up. Empty
   // until one does, and the badge in the header is what says the request is waiting for that.
   { label: "Picked Up By", value: request.value?.assignedAdmin?.name || "" },
-  // "Message from Partner" is not asked for any more, so this shows only on the older requests that
-  // carry one — dropping the row outright would hide text somebody wrote and nothing else displays.
-  {
-    label: "Message from Partner",
-    value: request.value?.description,
-    wide: true,
-    html: true,
-    hideWhenEmpty: true
-  },
   {
     label: "Attachments",
     value: (request.value?.files || []).map((f) => f.fileName).filter(Boolean),
@@ -1344,8 +1318,7 @@ const commissionRows = computed(() => [{ label: "Commission", value: commissionL
 
 const toOptions = (rows) => (rows || []).map((r) => ({ label: r.name, value: r.id }));
 
-// The unscoped admin list is not fetched any more: it fed the "Assign to Admin" picker, and every picker
-// left here names the seat it fills.
+// Every picker here names the seat it fills.
 const loadPickers = async () => {
   const [cse, staff, policy] = await Promise.all([
     remsApi.admins(REMS_SEAT_ROLES.CSE).catch(() => []),
@@ -1372,10 +1345,8 @@ const billingManagerChoices = computed(() =>
   withCurrent(billingManagerOptions.value, engagement.value?.billingManager, "no longer offered"));
 
 // ---- STATIC-APPROVAL-POLICY ----
-// The seats on this request approve at their own stage and may not also be paid commission, so the
-// Commission tab greys them out, each with the reason. Read off the LIVE engagement: the director follows
-// the department, which may have been picked a moment ago on the Setup tab. With the policy unread, the
-// seats the page knows are still kept out rather than offered and then refused by the server.
+// The seats on this request approve and may not also be paid commission, so the Commission tab greys
+// them out with the reason. Read off the live engagement, since the director follows the department.
 const approvalPolicy = ref(null);
 const reservedCommissionRecipients = computed(() => {
   const policy = approvalPolicy.value;
@@ -1439,8 +1410,7 @@ const refreshEngagement = async () => {
 };
 
 // ---- What the page writes ----
-// Whether a client has been settled on: one on file, or a new one being described. The form says which
-// while it is open; a request read without it open is judged by the name it carries.
+// Whether a client has been settled on: one on file, or a new one being described.
 const clientChosen = () => {
   if (clientForm.existingClientReferenceId || clientForm.maconomyCustomerNumber) return true;
   const fields = clientFieldsRef.value;
@@ -1478,9 +1448,8 @@ const clientProblem = () => {
   return "";
 };
 
-// The rest of the client section, written by endpoints of its own once the request exists. Every field here is
-// marked required on the form, so filing the draft asks for all of them rather than only the ones the
-// create endpoint happens to check.
+// The rest of the client section. Every field here is required on the form, so filing the draft asks
+// for all of them.
 const setupProblem = () => {
   if (!setupForm.entityType) return "Choose an entity type — it decides what the client is asked.";
   if (!setupForm.industry) return "Choose the industry this client is in.";
@@ -1518,8 +1487,7 @@ const typedClientPayload = () => ({
 });
 
 // ---- Auto-save ----
-// Everything after the first save writes itself, part by part, in the order the records depend on each
-// other: the request, then the CSE + entity type on its intake form.
+// Everything after the first save writes itself, part by part, in the order the records depend on each other.
 const autoSaveOn = computed(() =>
   !isNew.value && !!remsId.value && isEditing.value && canSaveForm.value);
 
@@ -1663,10 +1631,8 @@ const resetPage = () => {
 };
 
 // ---- A follow-up request ----
-// Create COP on one of a client's other businesses opens this page, as a new request, naming the request
-// and the row it came from. The row is read off that request so a reload comes back the same way, and its
-// id goes with the create: the link is made by Save and Continue and by nothing before it, so backing out
-// of the form leaves the row outstanding.
+// Create COP on one of a client's other businesses opens this page as a new request, naming the request
+// and row it came from. The link is made on Save and Continue, so backing out leaves the row outstanding.
 const followUp = computed(() => (isNew.value && route.query.from && route.query.entity
   ? { from: String(route.query.from), entity: String(route.query.entity) }
   : null));
@@ -1696,8 +1662,7 @@ const seedFollowUp = async () => {
 };
 
 // ---- Posting the client to Maconomy ----
-// Standalone from the approval: the request page only reads the outcome. Sync now is on the Approvals list
-// and the Maconomy settings page.
+// The request page only reads the outcome; Sync now is on the Approvals list and the Maconomy settings page.
 const dateFmt = useDateFormat();
 
 const maconomySyncNote = computed(() => {
@@ -1808,9 +1773,8 @@ const load = async () => {
   }
 };
 
-// One request per page, but the page outlives the id: creating one replaces "new" with its id, and the
-// Create-COP action on another of the client's businesses moves it to a new request entirely. The route
-// changes but the component is reused, so what the last request left on screen is cleared by hand.
+// The component is reused when the route moves to another request (a new one getting its id, or a
+// follow-up), so what the last request left on screen is cleared by hand.
 watch(remsId, (id) => {
   if (!id) resetPage();
   load();
@@ -1828,8 +1792,7 @@ watch(tab, async (name) => {
 const viewRoute = computed(() => ({ name: ROUTE_VIEW, params: { id: remsId.value } }));
 
 // ---- The one save: filing the draft ----
-// A request has to exist before anything else on this page can be written against it, so the client section is
-// committed by hand.
+// A request has to exist before anything else can be written against it, so the client section is saved by hand.
 const createDraft = async () => {
   attempted.value = true;
   const problem = createProblem();
@@ -1895,8 +1858,7 @@ const removeAttachment = async (file, done) => {
 };
 
 // ---- Workflow moves ----
-// Each of these hands the request to somebody else, so whatever is still sitting in the debounce goes with
-// it.
+// Each hands the request to somebody else, so whatever is still in the debounce goes with it.
 const openSend = async () => {
   const said = announcements;
   await flushSaves();
@@ -2054,14 +2016,9 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", warnOnUnload));
   border-radius: 12px;
 }
 
-/* ── The two panes ────────────────────────────────────────────────────────────────────────────────
-   With a submission to show this is a flex row: the submitted form on a flex-basis the reader drags, the
-   referral form taking whatever is left. WITHOUT one — a new request, a draft, anything the client has
-   not answered yet — it is an ordinary block and the form has the page, exactly as it did before the
-   pane existed.
-   The flex declarations belong to --split for that reason. Left on the wrapper unconditionally, a lone
-   pane is a flex item at its initial `flex: 0 1 auto`, which sizes it to its CONTENT rather than to the
-   row: the form came out about 60% wide on /rems/requests/new and narrower still on a short tab. */
+/* ── The two panes ──
+   With a submission to show this is a flex row; without one it is an ordinary block. The flex rules sit
+   on --split because a lone pane as a flex item sizes to its content, not to the row. */
 .rf-work {
   min-width: 0;
 }
@@ -2116,9 +2073,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", warnOnUnload));
   padding: 14px;
 }
 
-/* Under a laptop there is no width to split: two panes of a 1024px page leave the left one too narrow to
-   read an address in and the right one too narrow to lay a form out in. They stack instead, the client's
-   answers first — they are what the rest is filled in against. */
+/* Under a laptop there is no width to split, so the panes stack, the client's answers first. */
 @media (max-width: 1023px) {
   .rf-work--split {
     flex-direction: column;
@@ -2214,11 +2169,8 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", warnOnUnload));
   min-width: 0;
 }
 
-/* The save indicator. It reports; it does not act — so it takes the header's STATUS size rather than its
-   button size, and comes out a dot rather than a square that would sit among the buttons looking like
-   one more of them. Round, because it carries an icon and no words: the badges beside it are pills for
-   the same reason, and neither is the rounded rectangle a button is. Both numbers are inherited down the
-   header bar, so this stays in step with them without repeating either here. */
+/* The save indicator reports and does not act, so it takes the header's status size and is round, not
+   a button's rounded rectangle. */
 .rf-save {
   display: inline-flex;
   align-items: center;

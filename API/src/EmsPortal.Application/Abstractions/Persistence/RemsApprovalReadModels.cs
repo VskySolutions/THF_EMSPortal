@@ -5,9 +5,8 @@ using EmsPortal.Domain.Enums;
 namespace EmsPortal.Application.Abstractions.Persistence;
 
 /// <summary>
-/// The approvals-inbox query (WO-117): quick search over the REMS number and client name, optional
-/// narrowing by the role they act in and their decision state. Whose inbox it is comes from
-/// <see cref="ApproverId"/> — or, with <see cref="TenantId"/> set, it is the whole tenant's.
+/// The Approvals list query (WO-117): search over the REMS number and client name, with optional filters.
+/// <see cref="ApproverId"/>'s list, or the whole tenant's when <see cref="TenantId"/> is set.
 /// </summary>
 public sealed record RemsApprovalTaskQuery(
     Guid ApproverId,
@@ -47,9 +46,8 @@ public sealed record RemsApprovalTaskQuery(
     string? Department = null);
 
 /// <summary>
-/// How many rows each quick-filter button on the Approvals inbox would list: the Approval Status group by
-/// round standing (<c>partially_approved</c> included) and the Your Decision group by task status. Each
-/// group is counted under every filter but its own, so a button's number is the rows clicking it produces.
+/// How many rows each quick-filter button on Approvals would list. Each group is counted under every
+/// filter but its own, so a button's number is the rows clicking it produces.
 /// </summary>
 public sealed record RemsApprovalTaskQuickCounts(
     IReadOnlyDictionary<string, int> RoundStatus,
@@ -57,9 +55,8 @@ public sealed record RemsApprovalTaskQuickCounts(
 
 
 /// <summary>
-/// Whose approvals the dashboard card reads. <see cref="TenantId"/> set means every request in the tenant
-/// (a Tenant Admin or Super Admin); otherwise the caller's own requests, which <see cref="RaisedOnly"/>
-/// narrows to the ones they raised.
+/// Whose approvals the dashboard card reads: the whole tenant's when <see cref="TenantId"/> is set,
+/// otherwise the caller's own, which <see cref="RaisedOnly"/> narrows to the ones they raised.
 /// </summary>
 public sealed record RemsApprovalDashboardQuery(Guid UserId, Guid? TenantId, bool RaisedOnly, int Limit);
 

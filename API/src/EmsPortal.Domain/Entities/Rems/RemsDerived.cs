@@ -3,9 +3,8 @@ using EmsPortal.Domain.Enums;
 namespace EmsPortal.Domain.Entities;
 
 /// <summary>
-/// The states the old model stored and the new one derives. <see cref="RemsRequest.StatusId"/> is the only
-/// workflow status; the form's state and the engagement's state are read off it and the invite columns so the
-/// API keeps handing out the same words.
+/// States derived from the request: <see cref="RemsRequest.StatusId"/> is the only workflow status, and
+/// the form's and the engagement's states are read off it and the invite columns.
 /// </summary>
 public static class RemsDerived
 {
@@ -25,8 +24,6 @@ public static class RemsDerived
         }
         return request.InviteCode is not null ? RemsFormStatus.Saved : null;
     }
-
-    public static bool HasInvite(RemsRequest request) => request.InviteCode is not null;
 
     public static bool IsFormSubmitted(RemsRequest request) => request.FormSubmittedOnUtc is not null;
 

@@ -284,8 +284,7 @@ export const maconomyApi = {
     api.get("/api/integrations/maconomy/customers", { params: { search, limit, tenantId } }).then(unwrap),
 
   // ---- The customer sync: a fully approved request posts a client Maconomy does not have yet ----
-  // ALWAYS the caller's own tenant — no `tenantId` override here, unlike the connection calls above: the
-  // rows are REMS requests, which the caller only ever sees for the tenant they are signed in to.
+  // Always the caller's own tenant: no `tenantId` override here, unlike the connection calls above.
   // → { connected, enabled, changedOnUtc, changedByName, synced, linked, failed, notSynced, pending }.
   customerSync: () => api.get("/api/integrations/maconomy/customer-sync").then(unwrap),
   // Start posts nothing by itself; Stop does not interrupt a job already running. Both → the overview.
@@ -299,8 +298,7 @@ export const maconomyApi = {
   runCustomerSync: (remsId) => api.post(`/api/integrations/maconomy/customer-sync/${remsId}/run`).then(unwrap),
 
   // ---- The job sync: an approved request's engagement posted to Maconomy as a job ----
-  // Also always the caller's own tenant. A request is posted by itself once approved with its client in
-  // Maconomy; Sync job now, pressed on a list, is for one that failed or was approved while the sync was off.
+  // Also always the caller's own tenant. Sync job now is for a request that failed or was approved while the sync was off.
   // → { connected, enabled, changedOnUtc, changedByName, projectManagerNumber, defaultTemplateNumber (both from
   //     the server configuration), synced, failed, syncing, waiting, serviceLines: [{ serviceLineId, code, label,
   //     templateJobNumber }], departments: [{ departmentId, code, label, locationNumber }] } — the template and
@@ -605,9 +603,8 @@ export const remsApi = {
   // The My Requests quick-filter counts, under the same filters as the list.
   quickCounts: (params) => api.get("/api/rems/requests/quick-counts", remsListParams(params)).then(unwrap),
   get: (id) => api.get(`/api/rems/requests/${id}`).then(unwrap),
-  // payload: { existingClientReferenceId?, clientName, type, description?, customerEmail?,
-  // customerMobileNumber?, mediaId? } No reviewing admin is named. For a Maconomy customer the payload
-  // is { type, maconomyCustomerNumber }: they are named by number and nothing else about them is sent.
+  // payload: { existingClientReferenceId?, clientName, type, customerEmail?, customerMobileNumber?, mediaId? }.
+  // For a Maconomy customer it is { type, maconomyCustomerNumber }: nothing else about them is sent.
   create: (payload) => api.post("/api/rems/requests", payload).then(unwrap),
   // payload: any subset of { description, type, clientName, customerEmail, customerMobileNumber,
   // existingClientReferenceId, maconomyCustomerNumber } — null fields are unchanged.
@@ -627,9 +624,8 @@ export const remsApi = {
   // Every return, oldest first: [{ id, reason, returnedBy, returnedOnUtc, resolvedOnUtc }].
   sendBacks: (id) => api.get(`/api/rems/requests/${id}/send-backs`).then(unwrap),
 
-  // ---- Delegation (Concur-style) ----
-  // Self-service: every call here reads or writes the CALLER's own delegations, so nothing is gated on an
-  // admin permission — their identity is the whole boundary.
+  // ---- Delegation ----
+  // Self-service: every call reads or writes the caller's own delegations, so none needs an admin permission.
   myDelegates: () => api.get("/api/rems/delegations/mine").then(unwrap),
   // The administrative door onto the same rows: a Tenant Admin arranging cover from a user's own page.
   userDelegates: (userId) => api.get(`/api/admin/users/${userId}/rems-delegates`).then(unwrap),
@@ -721,8 +717,7 @@ export const remsApi = {
   activityCounts: (ids) => api.post("/api/rems/requests/activity-counts", { ids }).then(unwrap),
 
   // ---- COP Review + submitted-form review (WO-114, WO-116) ----
-  // The admins' shared queue (paginated envelope), NOT one admin's own list — every request whose
-  // initiator has sent it to their client, whoever holds it.
+  // The shared review queue (paginated envelope), not one reviewer's own list.
   clientForms: (params) => api.get("/api/rems/client-forms", remsListParams(params)).then(envelope),
   // The COP Review quick-filter counts, under the same filters as the list.
   clientFormQuickCounts: (params) => api.get("/api/rems/client-forms/quick-counts", remsListParams(params)).then(unwrap),
@@ -733,9 +728,8 @@ export const remsApi = {
   // completedBy, lastSavedOnUtc }. `submitted` is false while the form is out with the client, and the
   // payload is then what they have saved so far; `onFileFrom` names the request a reused intake came in on.
   submission: (remsId) => api.get(`/api/rems/requests/${remsId}/submission`).then(unwrap),
-  // Write the client's answers: an Admin's correction in place, or — while the form is out with the client —
-  // a completion on their behalf by the people on the request, which submits it. Refused once the engagement
-  // is pending approval or approved.
+  // Write the client's answers: a reviewer's correction, or a completion on the client's behalf while the
+  // form is out, which submits it. Refused once the request is pending approval or approved.
   updateSubmission: (remsId, payload) =>
     api.put(`/api/rems/requests/${remsId}/submission`, payload).then(unwrap),
 
@@ -789,8 +783,8 @@ export const remsApi = {
   resubmitApproval: (engagementId) => api.post(`/api/rems/engagements/${engagementId}/approval/resubmit`).then(unwrap),
 
   // ---- Related Entities ----
-  // Every submitted request whose client declared somebody ALONGSIDE themselves — the other people on an
-  // individual's return ("Spouse & More Individuals") and the other businesses every other entity type.
+  // Every submitted request whose client declared related parties: other people on an individual's return,
+  // other businesses for every other entity type.
   relatedEntities: (params) => api.get("/api/rems/related-entities", remsListParams(params)).then(envelope),
   // The Related Entities quick-filter counts, under the same search and filters as the list.
   relatedEntityQuickCounts: (params) => api.get("/api/rems/related-entities/quick-counts", remsListParams(params)).then(unwrap),
@@ -801,10 +795,9 @@ export const remsApi = {
   setRelatedEntityStatus: (kind, id, status) =>
     api.put(`/api/rems/related-entities/${kind}/${id}/status`, { status }).then(unwrap),
 
-  // ---- Approval inbox (WO-117 Part B / WO-114) — the caller's OWN approval tasks, or every approver's in
-  // the tenant for a Tenant Admin / Super Admin ----
-  // The caller's own approval tasks (pending + historical), newest round first; the whole tenant's for an
-  // admin, one row per approver on each request's current round. params: { approverUserId? } narrows those.
+  // ---- Approvals (WO-117 Part B / WO-114) ----
+  // One row per request on its current round: the requests the caller is on, or the whole tenant's for an
+  // admin role. params: { approverUserId? } narrows to one approver's.
   myApprovalTasks: (params) => api.get("/api/rems/approval-tasks", remsListParams(params)).then(envelope),
   // The dashboard's Pending Approvals card: { rows, awaitingYouCount, withOthersCount }, the caller's own
   // undecided tasks first (a row with a taskId), then the requests still with other approvers.
@@ -817,10 +810,8 @@ export const remsApi = {
   myApprovalApprovers: () => api.get("/api/rems/approval-tasks/approvers").then(unwrap),
   // The inbox's quick-filter counts, under the same search and filters as the list.
   myApprovalQuickCounts: (params) => api.get("/api/rems/approval-tasks/quick-counts", remsListParams(params)).then(unwrap),
-  // The caller's own approval task with the full review packet (404 for anyone else's task, unless the
-  // caller is a Tenant Admin / Super Admin, who may read any task in the tenant: `isYours` then says it is
-  // not theirs to decide) — the same material as the staff engagement workspace, since that is what is
-  // being signed off.
+  // The approval task with its full review packet. 404 for anyone else's task, except for a Tenant Admin or
+  // Super Admin, who may read any task in the tenant (`isYours` then says it is not theirs to decide).
   approvalTask: (taskId) => api.get(`/api/rems/approval-tasks/${taskId}`).then(unwrap),
   // The caller's OWN approval task on a request — `{ taskId }`, or a 404 when they hold none.
   myApprovalTaskForRequest: (remsId) =>

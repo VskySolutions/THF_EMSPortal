@@ -18,9 +18,8 @@ export const REMS_STATUS = Object.freeze({
   APPROVED: "approved"
 });
 
-// A request is on exactly ONE list at any moment, decided by its status (the server cuts each list the
-// same way): My Requests before review, COP Review while it is in review — a request its reviewer returned
-// included — and Approvals from the moment it is routed, a declined one included.
+// A request is on exactly one list at a time, by status (the server cuts each list the same way): My
+// Requests before review, COP Review while in review or returned, Approvals once routed or declined.
 const REMS_LISTS = Object.freeze([
   { key: "my", label: "My Requests", to: "/rems/partner", statuses: [REMS_STATUS.DRAFT, REMS_STATUS.AWAITING_CUSTOMER] },
   {

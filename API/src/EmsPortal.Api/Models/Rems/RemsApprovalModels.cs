@@ -42,10 +42,8 @@ public sealed class SetRemsApproversRequest
 }
 
 /// <summary>
-/// One REQUEST in the caller's approvals inbox, carried by their task on its latest round — so <see
-/// cref="Role"/>, <see cref="Status"/> and <see cref="RoundNumber"/> say what they are to it now. On the
-/// tenant-wide inbox a Tenant Admin or Super Admin reads, a row is one REQUEST on its current round: the
-/// counts and <see cref="Approvers"/> say where it stands.
+/// One request on the Approvals list, on its current round. Where the caller holds a task the row is
+/// theirs (<see cref="IsYours"/>); the counts and <see cref="Approvers"/> say where the round stands.
 /// </summary>
 public sealed record RemsApprovalTaskRow(
     Guid TaskId,
@@ -65,8 +63,6 @@ public sealed record RemsApprovalTaskRow(
     string? ClientNameSuffix,
     /// <summary>The request's Client Service Executive.</summary>
     RemsUserRef? Cse,
-    // No EntityName: an approval is about a request and its single engagement now, so the entity's name
-    // only ever repeated the client's.
     int ApprovedCount,
     int RejectedCount,
     int ApproverCount,
@@ -76,9 +72,8 @@ public sealed record RemsApprovalTaskRow(
     string? UpdatedBy,
     DateTime UpdatedOnUtc,
     /// <summary>
-    /// Where posting the client to Maconomy has got to, once the request is approved; null on a request
-    /// whose client is not posted. Sync now lives on this list, so <c>CanSyncNow</c> is answered for the
-    /// approver reading it.
+    /// Where posting the client to Maconomy has got to, once approved; null where the client is not posted.
+    /// <c>CanSyncNow</c> is answered for the reader, since Sync now is on this list.
     /// </summary>
     RemsMaconomySyncView? MaconomySync = null,
     /// <summary>Where posting the engagement to Maconomy as a job has got to; Sync job now lives on this list too.</summary>
@@ -141,7 +136,6 @@ public sealed record RemsApprovalTaskView(
 public sealed record RemsApprovalRequestView(
     Guid RemsId,
     string RemsNumber,
-    string? Description,
     /// <summary>
     /// The client's name as it reads — "Smith John Jr." for a person, the legal name for an
     /// organisation.

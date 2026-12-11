@@ -46,9 +46,8 @@
       @request="onRequest"
       @refresh="load"
     >
-      <!-- The admins' second reading of this list first, on the row of counted shortcuts where COP Review
-           keeps its own pair; then the shortcuts over the Status and COP State filters, each of which IS
-           the drawer's filter. -->
+      <!-- The admins' View pair first, then counted shortcuts over the Status and COP State filters; each is
+           the drawer's own filter. -->
       <template #quick-filters>
         <quick-filter-bar :active-count="allChips.length" @clear="onClearFilters">
           <quick-filter-group
@@ -330,8 +329,7 @@ const columns = computed(() => [
     default: false,
     ...(canSeeAdmins.value ? { filterOptions: adminFilterOptions.value } : { filterable: false })
   },
-  // On by default. The CSE is who to ask about a request, and every list that shows a request now says
-  // so without the reader opening it.
+  // On by default: the CSE is who to ask about a request.
   {
     name: "cse",
     label: "CSE",
@@ -434,7 +432,7 @@ useFilterMemory("rems-partner", {
 if ("status" in route.query) {
   filters.status = route.query.status || null;
 } else if (filters.status && !remsListStatuses("my").includes(filters.status)) {
-  // A status remembered from when this list held every stage: it would now list nothing.
+  // A remembered status this list does not hold would list nothing.
   filters.status = REMS_STATUS.DRAFT;
 }
 if ("status" in route.query) {
@@ -481,8 +479,7 @@ const viewRoute = (row) => ({ name: "rems_request", params: { id: row.id } });
 const editRoute = (row) => ({ name: "rems_request_edit", params: { id: row.id } });
 
 // ---- Copy ----
-// A new draft for the same client with the setup carried over; it opens on the setup tab, where the blank
-// tax card is the first thing to fill.
+// A new draft for the same client with the setup carried over; it opens on the setup tab.
 const copying = ref(null);
 const copyRequest = async (row) => {
   const ok = await confirm({
@@ -542,14 +539,12 @@ const conversationId = ref(null);
 const conversationSubtitle = ref("");
 const openConversation = (row) => {
   conversationId.value = row.id;
-  // The client, not a title: a request has no title of its own any more — it is identified by who it is for.
   conversationSubtitle.value = rowLabel(row);
   conversationOpen.value = true;
 };
 
 // ---- Email log ----
-// The client's side of the correspondence: every intake-form email sent for this request and what the
-// provider reported back, with Send Reminder on it for a client who has not answered yet.
+// Every intake-form email sent for this request and what came back, with Send Reminder while an answer is owed.
 const emailLogOpen = ref(false);
 const emailLogId = ref(null);
 const emailLogSubtitle = ref("");

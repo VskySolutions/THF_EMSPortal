@@ -21,7 +21,7 @@ using EmsPortal.Api.RateLimiting;
 namespace EmsPortal.Api.Controllers;
 
 /// <summary>
-/// REMS approval workflow backend (WO-114 Part C). The engagement is the request now, so every
+/// REMS approval workflow backend (WO-114 Part C). The engagement is the request, so every
 /// <c>engagements/{id}</c> route takes the REMS id, and a round is the tasks that share a round number.
 /// </summary>
 [ApiController]
@@ -417,29 +417,8 @@ public sealed class RemsApprovalController : ControllerBase
     }
 
     /// <summary>
-    /// The caller's approvals inbox (AC-REMS-019): one row per REQUEST routed to them, paged and filtered
-    /// server-side — <paramref name="search"/> over the REMS number and client name, plus optional
-    /// <paramref name="role"/> / <paramref name="status"/>.
-    /// <para>
-    /// A request re-routed after a rejection opens a NEW round with a new task, so a caller asked three
-    /// times held three tasks and this listed all three — the round that wanted them buried between two
-    /// that were finished. The row is their task on the LATEST round of each request; the rounds before it
-    /// are read on the task detail, which lists them under the round being decided.
-    /// </para>
-    /// <para>
-    /// <paramref name="role"/> and <paramref name="status"/> therefore narrow on what the caller is to the
-    /// request NOW, not on anything they were on a round that has since been superseded.
-    /// </para>
-    /// <para>
-    /// Each row carries the round's approved/rejected/total counts so the inbox can show its progress — the
-    /// row is still the caller's own task, and no other approver's identity is exposed here.
-    /// </para>
-    /// <para>
-    /// A Tenant Admin or Super Admin reads the whole tenant instead: one row per REQUEST on the round it is
-    /// on now, with every approver's standing on it, and <paramref name="approverUserId"/> narrows to the
-    /// requests one approver is on. Reading is all it grants — a task is still decided only by the approver
-    /// who holds it.
-    /// </para>
+    /// The Approvals list (AC-REMS-019): one row per request on its current round, paged and filtered
+    /// server-side. An admin role reads the whole tenant; a task is still decided only by its approver.
     /// </summary>
     [HttpGet("approval-tasks")]
     [Authorize]
@@ -503,9 +482,8 @@ public sealed class RemsApprovalController : ControllerBase
 
         var threshold = await DeclineThresholdAsync(cancellationToken);
 
-        // Sync now lives on this list. A row that is the caller's own task entitles them by itself; on the
-        // tenant-wide inbox another approver's row needs the permission the Sync now endpoint asks for.
-        // The view is null for a request whose client is not posted at all.
+        // A row that is the caller's own task may sync by itself; another approver's row needs the Sync now
+        // permission. The view is null for a request whose client is not posted.
         var syncEnabled = User.GetActiveTenantId() is { } tenantId
             && await _customerSync.IsEnabledAsync(tenantId, cancellationToken);
         var maySyncAny = User.HasPermission(Permissions.RemsEngagementsManage);
@@ -594,9 +572,8 @@ public sealed class RemsApprovalController : ControllerBase
     }
 
     /// <summary>
-    /// The dashboard's Pending Approvals card: what waits on the caller first, then the requests still with
-    /// other approvers. Those are the tenant's for a Tenant Admin or Super Admin and the caller's own for
-    /// everybody else, where an Admin's own are the ones they raised, as My Requests reads for them.
+    /// The dashboard's Pending Approvals card: what waits on the caller first, then requests still with other
+    /// approvers (the tenant's for a Tenant Admin or Super Admin, the caller's own for everybody else).
     /// </summary>
     [HttpGet("approval-tasks/dashboard")]
     [Authorize]
@@ -614,9 +591,8 @@ public sealed class RemsApprovalController : ControllerBase
     }
 
     /// <summary>
-    /// The CSEs across the caller's inbox, for its CSE filter. Read off the inbox rather than the tenant's
-    /// CSE directory: an approver may hold no REMS permission, so the directory is not theirs to read — and
-    /// a filter offering people none of their requests name would be noise anyway.
+    /// The CSEs across the caller's inbox, for its CSE filter. Read off the inbox, not the CSE directory,
+    /// which an approver may hold no permission to read.
     /// </summary>
     [HttpGet("approval-tasks/cses")]
     [Authorize]
@@ -742,9 +718,8 @@ public sealed class RemsApprovalController : ControllerBase
     }
 
     /// <summary>
-    /// The caller's own task with the full review packet (AC-REMS-019.9): the originating request, the
-    /// client, the entity under review. A Tenant Admin or Super Admin may read any task of their tenant;
-    /// the packet then says it is not theirs (<c>isYours</c>), and nothing on it can be decided by them.
+    /// The task with its full review packet (AC-REMS-019.9). A Tenant Admin or Super Admin may read any task
+    /// of their tenant; the packet then says it is not theirs (<c>isYours</c>) and they cannot decide it.
     /// </summary>
     [HttpGet("approval-tasks/{taskId:guid}")]
     [Authorize]
@@ -1112,9 +1087,8 @@ public sealed class RemsApprovalController : ControllerBase
     }
 
     /// <summary>
-    /// The approver set to route to. STATIC-APPROVAL-POLICY: THF's fixed rules while the policy is on;
-    /// otherwise the platform's own — the automatic approvers (AC-REMS-018) plus whoever was added on the
-    /// Approval tab. Either way everyone is asked at the same time.
+    /// The approver set to route to. STATIC-APPROVAL-POLICY: THF's fixed rules while the policy is on, else
+    /// the automatic approvers (AC-REMS-018) plus whoever was added on the Approval tab. All asked at once.
     /// </summary>
     private async Task<RemsApprovalRoute> BuildRouteAsync(RemsRequest request, CancellationToken cancellationToken)
     {
@@ -1301,7 +1275,7 @@ public sealed class RemsApprovalController : ControllerBase
         }
 
         // Audit AND Assurance keep the client-acceptance form as a file of its own kind; Assurance adds the
-        // client's year end, which lives on the client now.
+        // client's year end, which lives on the client.
         var acceptance = RemsEngagementCodes.RequiresClientAcceptanceForm(department)
             ? RemsWorkspaceMapper.FileOfKind(request, RemsFileKind.ClientAcceptanceForm)
             : null;
@@ -1451,11 +1425,9 @@ public sealed class RemsApprovalController : ControllerBase
     // -------------------- Task review packet --------------------
 
     /// <summary>
-    /// Builds the approver's review packet: the request that started it, the client, the entity under
-    /// review with its addresses and contacts. The task-context load carries the whole graph.
+    /// The approver's review packet: the request, the client and the entity under review. <c>me</c> is the
+    /// reader; an admin reading it gets the same packet but cannot decide it.
     /// </summary>
-    // `me` is the reader: the packet is the same for the approver and for an admin reading over their
-    // shoulder, except that only the approver can decide it.
     private async Task<RemsApprovalTaskView> BuildTaskViewAsync(RemsApprovalTask task, Guid me, CancellationToken cancellationToken)
     {
         var request = task.Request!;
@@ -1473,8 +1445,6 @@ public sealed class RemsApprovalController : ControllerBase
         var (emsFormState, clientSubmissionState) = RemsWorkspaceMapper.FormState(RemsWorkspaceMapper.FormStateOf(request));
         var requestView = new RemsApprovalRequestView(
             request.Id, request.RemsNumber,
-            // TODO(rems-v2): the request no longer carries a description; the packet hands out null until the contract drops the field.
-            null,
             client.ClientName, client.Person?.Suffix,
             request.Type!.Value, request.Status!.Value, client.ClientEmail, client.ClientPhone,
             client.EntityType?.Value, emsFormState, clientSubmissionState,
