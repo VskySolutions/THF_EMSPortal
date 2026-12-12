@@ -141,7 +141,7 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
 
     private IQueryable<RemsApprovalTask> InboxTasks(RemsApprovalTaskQuery query, bool withRoundStatus, bool withStatus)
     {
-        var tasks = InboxRowsOf(query.ApproverId, query.TenantId);
+        var tasks = InboxRowsOf(query.ApproverId, query.MineOnly ? null : query.TenantId);
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var t = query.Search.Trim();
@@ -298,7 +298,17 @@ internal sealed class RemsApprovalTaskRepository : IRemsApprovalTaskRepository
         {
             decision[status.ToString()] = await forDecision.Where(t => t.Status == status).CountAsync(cancellationToken);
         }
-        return new RemsApprovalTaskQuickCounts(round, decision);
+        // The View pair, for a caller who reads the whole tenant: every other filter on, either side of it.
+        Dictionary<string, int>? view = null;
+        if (query.TenantId is not null)
+        {
+            view = new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["all"] = await InboxTasks(query with { MineOnly = false }, withRoundStatus: true, withStatus: true).CountAsync(cancellationToken),
+                ["mine"] = await InboxTasks(query with { MineOnly = true }, withRoundStatus: true, withStatus: true).CountAsync(cancellationToken),
+            };
+        }
+        return new RemsApprovalTaskQuickCounts(round, decision, view);
     }
 
     public async Task<(IReadOnlyList<RemsApprovalTask> Items, int Total)> ListTasksByApproverAsync(RemsApprovalTaskQuery query, CancellationToken cancellationToken = default)

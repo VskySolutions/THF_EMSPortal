@@ -278,10 +278,10 @@ const isRemsAdmin = computed(() =>
 
 // Which of the two readings of this list is on screen.
 const OWNERSHIP_FILTERS = [
-  { label: "Created By Me", value: "mine" },
-  { label: "All", value: "all" }
+  { label: "All", value: "all" },
+  { label: "Created By Me", value: "mine" }
 ];
-const ownership = ref("mine");
+const ownership = ref("all");
 
 // The Picked Up By filter needs the admin list, so it is offered only to callers who may read it —
 // which is the same right as reading requests.
@@ -310,13 +310,29 @@ onMounted(async () => {
   }
 });
 
-// Ordered as the list reads: what the request is, then who it is for, then where it has got to, then the
-// trail behind it.
+// The default columns first, in the order the list shows them; the rest follow, off until switched on.
 const columns = computed(() => [
   { name: "remsNumber", label: "Request ID", field: "remsNumber", align: "left", sortable: true, default: true },
   { name: "type", label: "Type", field: "type", align: "left", sortable: true, default: true, filterOptions: typeOptions.value },
+  // The cell draws the badge; the field is the LABEL so the column reads as its wording rather than as
+  // the stored code (`not_for_profit`) wherever the field is what is read.
+  { name: "entityType", label: "Entity Type", field: (r) => entityTypeLabel(r.entityType), align: "left", sortable: true, default: true, filterOptions: entityTypeOptions.value },
   { name: "clientName", label: "Client", field: "clientName", align: "left", sortable: true, default: true, filterOptions: clientFilterOptions.value, filterMultiple: true },
+  // Blank until the engagement setup names one.
+  { name: "department", label: "Department", field: (r) => (r.department ? departmentLabel(r.department) : "—"), align: "left", sortable: true, default: true, filterOptions: departmentOptions.value },
   { name: "status", label: "Status", field: "status", align: "left", sortable: true, default: true, filterOptions: myStatusOptions.value },
+  {
+    name: "cse",
+    label: "CSE",
+    field: (r) => r.cse?.name || "—",
+    userId: (r) => r.cse?.id,
+    align: "left",
+    sortable: true,
+    default: true,
+    ...(canSeeAdmins.value ? { filterOptions: cseFilterOptions.value } : { filterable: false })
+  },
+  // The two dates filter as From/To ranges; the two names do not.
+  ...auditColumns({ dateRanges: true, only: ["updatedBy", "updatedOnUtc"] }),
   // Off by default: nothing here has reached review, so only a request sent back out to its client by a
   // reviewer names one.
   {
@@ -329,31 +345,11 @@ const columns = computed(() => [
     default: false,
     ...(canSeeAdmins.value ? { filterOptions: adminFilterOptions.value } : { filterable: false })
   },
-  // On by default: the CSE is who to ask about a request.
-  {
-    name: "cse",
-    label: "CSE",
-    field: (r) => r.cse?.name || "—",
-    userId: (r) => r.cse?.id,
-    align: "left",
-    sortable: true,
-    default: true,
-    ...(canSeeAdmins.value ? { filterOptions: cseFilterOptions.value } : { filterable: false })
-  },
-  // Blank until the engagement setup names one.
-  { name: "department", label: "Department", field: (r) => (r.department ? departmentLabel(r.department) : "—"), align: "left", sortable: true, default: true, filterOptions: departmentOptions.value },
   { name: "emsFormState", label: "COP State", field: "emsFormState", align: "left", sortable: true, default: false, filterOptions: formStateFilterOptions.value },
-  // Off by default, but every field the row carries is offered in the Columns menu rather than being
-  // unreachable.
   { name: "customerEmail", label: "Client Email", field: (r) => r.customerEmail || "—", align: "left", sortable: true, default: false, filterable: false },
   { name: "customerMobileNumber", label: "Client Phone Number", field: (r) => formatPhone(r.customerMobileNumber) || "—", align: "left", sortable: true, default: false, filterable: false },
-  // The cell draws the badge; the field is the LABEL so the column reads as its wording rather than as
-  // the stored code (`not_for_profit`) wherever the field is what is read.
-  { name: "entityType", label: "Entity Type", field: (r) => entityTypeLabel(r.entityType), align: "left", sortable: true, default: false, filterOptions: entityTypeOptions.value },
   { name: "clientSubmissionState", label: "Client Submission", field: (r) => submissionStateLabel(r.clientSubmissionState), align: "left", sortable: true, default: false, filterOptions: submissionStateFilterOptions.value },
-  // All four from the shared set: Updated By / Updated On visible and last, the created pair a click
-  // away. The two dates filter as From/To ranges; the two names do not.
-  ...auditColumns({ dateRanges: true }),
+  ...auditColumns({ dateRanges: true, only: ["createdBy", "createdOnUtc"] }),
   { name: "actions", label: "Actions", field: "actions", align: "left" }
 ]);
 

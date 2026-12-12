@@ -43,7 +43,12 @@ public sealed record RemsApprovalTaskQuery(
     /// <summary>Part of the request's number ("COP-12"). The Request ID box at the top of the filters.</summary>
     string? RemsNumber = null,
     /// <summary>A REMS.Department code: the Department column's dropdown.</summary>
-    string? Department = null);
+    string? Department = null,
+    /// <summary>
+    /// An admin role's "My Approvals" view: the list they would read without the role, <see cref="TenantId"/>
+    /// set aside. Nothing changes for anyone else.
+    /// </summary>
+    bool MineOnly = false);
 
 /// <summary>
 /// How many rows each quick-filter button on Approvals would list. Each group is counted under every
@@ -51,7 +56,9 @@ public sealed record RemsApprovalTaskQuery(
 /// </summary>
 public sealed record RemsApprovalTaskQuickCounts(
     IReadOnlyDictionary<string, int> RoundStatus,
-    IReadOnlyDictionary<string, int> Status);
+    IReadOnlyDictionary<string, int> Status,
+    /// <summary>The View pair, <c>all</c> and <c>mine</c>: only for a caller who reads the whole tenant.</summary>
+    IReadOnlyDictionary<string, int>? View = null);
 
 
 /// <summary>

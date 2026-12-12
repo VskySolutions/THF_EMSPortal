@@ -434,6 +434,8 @@ public sealed class RemsApprovalController : ControllerBase
         [FromQuery] string? department = null,
         // The Approver column's dropdown on the tenant-wide inbox.
         [FromQuery] Guid? approverUserId = null,
+        // "mine" is an admin role's My Approvals view; anything else reads the whole tenant.
+        [FromQuery] string? view = null,
         [FromQuery] DateTime? sentFrom = null,
         [FromQuery] DateTime? sentTo = null,
         [FromQuery] DateTime? decidedFrom = null,
@@ -463,7 +465,8 @@ public sealed class RemsApprovalController : ControllerBase
                 me, search, roleFilter, statusFilter, new SortRequest(sortBy, descending), page, limit,
                 roundStatus, cseUserId, clientPersonIds, sentFrom, sentTo, decidedFrom, decidedTo,
                 createdFrom, createdTo, updatedFrom, updatedTo,
-                TenantId: tenantScope, ApproverUserId: approverUserId, RemsNumber: remsNumber, Department: department),
+                TenantId: tenantScope, ApproverUserId: approverUserId, RemsNumber: remsNumber, Department: department,
+                MineOnly: string.Equals(view?.Trim(), "mine", StringComparison.OrdinalIgnoreCase)),
             cancellationToken);
 
         // The audit actors, each request's CSE and each row's approvers, resolved in one read: a name
@@ -661,6 +664,8 @@ public sealed class RemsApprovalController : ControllerBase
         [FromQuery] string? remsNumber = null,
         [FromQuery] string? department = null,
         [FromQuery] Guid? approverUserId = null,
+        // "mine" is an admin role's My Approvals view; anything else reads the whole tenant.
+        [FromQuery] string? view = null,
         [FromQuery] DateTime? sentFrom = null,
         [FromQuery] DateTime? sentTo = null,
         [FromQuery] DateTime? decidedFrom = null,
@@ -684,7 +689,8 @@ public sealed class RemsApprovalController : ControllerBase
                 me, search, roleFilter, statusFilter, SortRequest.Default, Page: 1, Limit: 1,
                 roundStatus, cseUserId, clientPersonIds, sentFrom, sentTo, decidedFrom, decidedTo,
                 createdFrom, createdTo, updatedFrom, updatedTo,
-                TenantId: InboxTenantScope(), ApproverUserId: approverUserId, RemsNumber: remsNumber, Department: department),
+                TenantId: InboxTenantScope(), ApproverUserId: approverUserId, RemsNumber: remsNumber, Department: department,
+                MineOnly: string.Equals(view?.Trim(), "mine", StringComparison.OrdinalIgnoreCase)),
             cancellationToken);
         return Ok(ApiResponseFactory.Success(counts, "Approval inbox quick-filter counts retrieved."));
     }

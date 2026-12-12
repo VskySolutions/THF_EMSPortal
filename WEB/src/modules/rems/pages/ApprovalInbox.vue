@@ -13,7 +13,7 @@
       @back="$router.back()"
     >
       <template #note>
-        <template v-if="seesTenant">
+        <template v-if="wholeTenant">
           Every request of <strong>{{ siteName }}</strong> that has been routed for approval — pending,
           declined or approved — one row each, on the round it is on now.
         </template>
@@ -22,11 +22,11 @@
           row each: the ones you approve, and the ones you raised, reviewed or look after as CSE.
         </template>
         <strong>Approval Status</strong> is where the whole request stands, and reads Approved only once
-        every approver has signed; <strong>Approvers</strong> shows where each of them stands, and
-        <strong>Your Decision</strong> your own signature where you are one of them.
+        every approver has signed; <strong>Your Decision</strong> is your own signature where you are one
+        of them, and <strong>Approvals</strong> counts how many have signed so far.
         A task is decided only by the approver who holds it; a declined request is edited from here by
         whoever raised it.
-        <template v-if="seesTenant && canScopeTenant">To read another tenant's approvals, pick it in the tenant selector.</template>
+        <template v-if="wholeTenant && canScopeTenant">To read another tenant's approvals, pick it in the tenant selector.</template>
       </template>
     </app-list-header>
 
@@ -55,6 +55,11 @@
       <!-- Counted shortcuts over the two status filters: a click here IS the drawer's filter. -->
       <template #quick-filters>
         <quick-filter-bar :active-count="filterChips.length" @clear="clearFilters">
+          <!-- An admin role only: the whole tenant, or the list they would read without the role. -->
+          <quick-filter-group
+            v-if="seesTenant" v-model="view" label="View" :options="VIEW_FILTERS" :counts="quickCounts?.view"
+            :clearable="false"
+          />
           <quick-filter-group
             v-model="filters.roundStatus" label="Approval Status" :options="roundQuick"
             :counts="quickCounts?.roundStatus"
@@ -261,7 +266,14 @@ const seesTenant = seesAllRequests;
 // picked in the tenant selector. Named as the site is (the branding's name, else the tenant's).
 const { canScopeTenant } = useTenantScope();
 const siteName = useSiteName();
-const title = computed(() => (seesTenant.value ? `Approvals · ${siteName.value}` : "My Approvals"));
+// An admin role's quick filter: the whole tenant, or only the requests they are on themselves.
+const VIEW_FILTERS = [
+  { label: "All", value: "all" },
+  { label: "My Approvals", value: "mine" }
+];
+const view = ref("all");
+const wholeTenant = computed(() => seesTenant.value && view.value !== "mine");
+const title = computed(() => (wholeTenant.value ? `Approvals · ${siteName.value}` : "My Approvals"));
 // The two scopes keep the separate column and page-size preferences they always had.
 const pageKey = seesTenant.value ? "rems-approvals-tenant" : "rems-approvals";
 
@@ -310,10 +322,10 @@ onMounted(async () => {
 const columns = computed(() => [
   { name: "remsNumber", label: "Request ID", field: "remsNumber", align: "left", sortable: true, default: true },
   { name: "client", label: "Client", field: "clientName", align: "left", sortable: true, default: true, filterOptions: clientFilterOptions.value, filterMultiple: true },
+  { name: "department", label: "Department", field: (r) => (r.department ? departmentLabel(r.department) : "—"), align: "left", sortable: true, default: true, filterOptions: departmentOptions.value },
   // On by default: an approver deciding on a round needs to know who to ask about it, and the CSE is that
   // person.
   { name: "cse", label: "CSE", field: (r) => r.cse?.name || "—", userId: (r) => r.cse?.id, align: "left", sortable: true, default: true, filterOptions: cseFilterOptions.value },
-  { name: "department", label: "Department", field: (r) => (r.department ? departmentLabel(r.department) : "—"), align: "left", sortable: true, default: true, filterOptions: departmentOptions.value },
   // Whether the approved client has reached Maconomy; Sync now sits in the Actions column beside it.
   { name: "maconomySync", label: "Maconomy Client", field: (r) => syncedNumber(r) || maconomySyncLabel(r.maconomySync?.status), align: "left", sortable: false, default: true, filterable: false },
   // The engagement as a Maconomy job, once approved; Sync job now sits in the Actions column beside it.
@@ -329,8 +341,6 @@ const columns = computed(() => [
     default: true,
     filterOptions: roundStatusFilterOptions.value
   },
-  // Everyone on the round and where they stand. Not sortable: a row has several.
-  { name: "approvers", label: "Approvers", field: (r) => (r.approvers || []).map((a) => a.approver?.name).filter(Boolean).join(", "), align: "left", sortable: false, default: true, filterOptions: approverFilterOptions.value },
   // Whose signature, said in the heading; blank where the reader is not an approver on the row. Not
   // sortable: a row not carried by the reader's task has no decision to order by.
   { name: "status", label: "Your Decision", field: (r) => (r.isYours ? r.status : "—"), align: "left", sortable: false, default: true, filterOptions: approvalStatusFilterOptions.value },
@@ -344,11 +354,13 @@ const columns = computed(() => [
     default: true,
     filterable: false
   },
-  { name: "sentOnUtc", label: "Sent", field: "sentOnUtc", align: "left", sortable: true, default: true, filterType: "dateRange" },
-  // Off by default, but offered in the Columns menu so nothing the row returns is unreachable.
+  // Everything from here to Actions is off until switched on from the column settings.
+  // Everyone on the round and where they stand. Not sortable: a row has several.
+  { name: "approvers", label: "Approvers", field: (r) => (r.approvers || []).map((a) => a.approver?.name).filter(Boolean).join(", "), align: "left", sortable: false, default: false, filterOptions: approverFilterOptions.value },
+  { name: "sentOnUtc", label: "Sent", field: "sentOnUtc", align: "left", sortable: true, default: false, filterType: "dateRange" },
   // The reader's own decision where the row is theirs, else when its round closed: not one thing to order by.
   { name: "decidedOnUtc", label: "Decided", field: (r) => (r.decidedOnUtc ? fmt.formatDateTime(r.decidedOnUtc) : "—"), align: "left", sortable: false, default: false, filterType: "dateRange" },
-  ...auditColumns({ dateRanges: true }),
+  ...auditColumns({ dateRanges: true }).map((c) => ({ ...c, default: false })),
   { name: "actions", label: "Actions", field: "actions", align: "left" }
 ]);
 
@@ -377,7 +389,8 @@ const listFilters = () => {
     createdFrom: created.from,
     createdTo: created.to,
     updatedFrom: updated.from,
-    updatedTo: updated.to
+    updatedTo: updated.to,
+    view: seesTenant.value ? view.value : undefined
   };
 };
 
@@ -420,7 +433,7 @@ if (route.query.status) {
   filters.roundStatus = null;
 }
 const reload = debounce(() => { pagination.value.page = 1; load(); }, 300);
-watch([search, filters], reload, { deep: true });
+watch([search, filters, view], reload, { deep: true });
 
 // Round progress. A rejection ENDS the round, so the undecided tasks never decide — "awaiting" is only
 // meaningful while the round is still open, and the counts must not imply otherwise.

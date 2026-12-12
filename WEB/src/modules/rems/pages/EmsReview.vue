@@ -301,15 +301,17 @@ const reviewStatusOptions = computed(() => statusFilterOptions.value.filter((o) 
 const columns = computed(() => [
   { name: "remsNumber", label: "Request ID", field: "remsNumber", align: "left", sortable: true, default: true },
   { name: "clientName", label: "Client", field: "clientName", align: "left", sortable: true, default: true, filterOptions: clientFilterOptions.value, filterMultiple: true },
-  { name: "submitted", label: "COP State", field: "submitted", align: "left", sortable: true, default: true, filterOptions: submittedFilterOptions.value },
+  // Blank until the engagement setup names one.
+  { name: "department", label: "Department", field: (r) => (r.department ? departmentLabel(r.department) : "—"), align: "left", sortable: true, default: true, filterOptions: departmentOptions.value },
+  { name: "cse", label: "CSE", field: (r) => r.cse?.name || "—", userId: (r) => r.cse?.id, align: "left", sortable: true, default: true, filterOptions: cseFilterOptions.value },
   // Where a row says "Waiting for pickup", which is the one thing a reviewer opening this list looks for.
   { name: "requestStatus", label: "Request Status", field: "requestStatus", align: "left", sortable: true, default: true, filterOptions: reviewStatusOptions.value },
   { name: "submittedOnUtc", label: "Received On", field: "submittedOnUtc", align: "left", sortable: true, default: true, filterType: "dateRange" },
   { name: "assignedAdmin", label: "Picked Up By", field: (r) => r.assignedAdmin?.name || "", align: "left", sortable: true, default: true, filterOptions: adminFilterOptions.value },
-  { name: "cse", label: "CSE", field: (r) => r.cse?.name || "—", userId: (r) => r.cse?.id, align: "left", sortable: true, default: true, filterOptions: cseFilterOptions.value },
-  // Blank until the engagement setup names one.
-  { name: "department", label: "Department", field: (r) => (r.department ? departmentLabel(r.department) : "—"), align: "left", sortable: true, default: true, filterOptions: departmentOptions.value },
-  ...auditColumns({ dateRanges: true }),
+  ...auditColumns({ dateRanges: true, only: ["updatedBy", "updatedOnUtc"] }),
+  // Off until switched on from the column settings.
+  { name: "submitted", label: "COP State", field: "submitted", align: "left", sortable: true, default: false, filterOptions: submittedFilterOptions.value },
+  ...auditColumns({ dateRanges: true, only: ["createdBy", "createdOnUtc"] }),
   { name: "actions", label: "Actions", field: "actions", align: "left" }
 ]);
 
