@@ -73,6 +73,16 @@ public static class MaconomyJobSyncRules
     public static bool IsBudgetOwed(RemsRequest request)
         => request.IsMaconomyJobBudgetSyncPending && !string.IsNullOrWhiteSpace(request.MaconomyJobNumber);
 
+    /// <summary>The job is in Maconomy and its % Realization is not: a sync then writes only that.</summary>
+    public static bool IsRealizationOwed(RemsRequest request)
+        => request.IsMaconomyJobRealizationSyncPending && !string.IsNullOrWhiteSpace(request.MaconomyJobNumber);
+
+    /// <summary>The job is there and something that follows the create is still owed: no second job is made.</summary>
+    public static bool IsFollowUpOwed(RemsRequest request) => IsRealizationOwed(request) || IsBudgetOwed(request);
+
+    public static string RealizationOwedReason(string jobNumber, string why)
+        => $"Job {jobNumber} is in Maconomy, but % Realization could not be put on it: {why} Press Sync job now to try that again; no second job is created.";
+
     public static string BudgetOwedReason(string jobNumber, string why)
         => $"Job {jobNumber} is in Maconomy, but the First-Year Fee Estimate could not be put on its budget: {why} Press Sync job now to try that again; no second job is created.";
 

@@ -274,10 +274,10 @@ public sealed class MaconomyJobSyncService : IMaconomyJobSyncService
     private async Task AttemptAsync(
         RemsRequest request, MaconomyConnection connection, MaconomyJobSyncContext context, Guid? actorId, CancellationToken cancellationToken)
     {
-        // The job is already in Maconomy and only its budget line is owed: that alone is tried again.
-        if (MaconomyJobSyncRules.IsBudgetOwed(request))
+        // The job is already in Maconomy and only what follows the create is owed: that alone is tried again.
+        if (MaconomyJobSyncRules.IsFollowUpOwed(request))
         {
-            await SetBudgetAsync(request, connection, actorId, cancellationToken);
+            await FinishAsync(request, connection, actorId, cancellationToken);
             return;
         }
         var lookups = await GetLookupsAsync(request, cancellationToken);
@@ -302,7 +302,8 @@ public sealed class MaconomyJobSyncService : IMaconomyJobSyncService
             request.MaconomyJobSyncedById = actorId;
             request.MaconomyJobSyncedOnUtc = DateTime.UtcNow;
             request.MaconomyJobSyncError = null;
-            // The fee estimate goes on the job's budget next; owed until it is there.
+            // % Realization goes on the job's card next and the fee estimate on its budget; each owed until it is there.
+            request.IsMaconomyJobRealizationSyncPending = request.RealizationPercentage.HasValue;
             request.IsMaconomyJobBudgetSyncPending = request.FirstYearFeeEstimate.HasValue;
             _requests.Update(request);
             await WriteActivityAsync(
@@ -326,9 +327,57 @@ public sealed class MaconomyJobSyncService : IMaconomyJobSyncService
             _logger.LogError(ex, "Maconomy job sync for request {RemsId} failed unexpectedly.", request.Id);
             await FailAsync(request, $"The portal hit an error: {ex.Message}", actorId, cancellationToken);
         }
+        if (MaconomyJobSyncRules.IsFollowUpOwed(request))
+        {
+            await FinishAsync(request, connection, actorId, cancellationToken);
+        }
+    }
+
+    // What follows the create, in order. The first step that fails stops the rest, and all of it stays owed.
+    private async Task FinishAsync(RemsRequest request, MaconomyConnection connection, Guid? actorId, CancellationToken cancellationToken)
+    {
+        if (MaconomyJobSyncRules.IsRealizationOwed(request) && !await SetRealizationAsync(request, connection, actorId, cancellationToken))
+        {
+            return;
+        }
         if (MaconomyJobSyncRules.IsBudgetOwed(request))
         {
             await SetBudgetAsync(request, connection, actorId, cancellationToken);
+        }
+    }
+
+    // % Realization onto the created job's card. A failure leaves the job as it is and the value owed.
+    private async Task<bool> SetRealizationAsync(RemsRequest request, MaconomyConnection connection, Guid? actorId, CancellationToken cancellationToken)
+    {
+        var number = request.MaconomyJobNumber!.Trim();
+        try
+        {
+            if (MaconomyJobDataMapping.MapRealization(request, number, _options.JobCard.Container) is { } update)
+            {
+                await _writer.UpdateAsync(connection, update, cancellationToken);
+                await WriteActivityAsync(
+                    request, ActivityEventTypes.RemsMaconomyJobSynced,
+                    $"Put % Realization on Maconomy engagement {number}", actorId, cancellationToken);
+            }
+            request.IsMaconomyJobRealizationSyncPending = false;
+            request.MaconomyJobSyncStatus = RemsMaconomyJobSyncStatus.Synced;
+            request.MaconomyJobSyncError = null;
+            _requests.Update(request);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            if (ex is not MaconomyException)
+            {
+                _logger.LogError(ex, "Setting % Realization on Maconomy job {JobNumber} for request {RemsId} failed unexpectedly.", number, request.Id);
+            }
+            await FailAsync(request, MaconomyJobSyncRules.RealizationOwedReason(number, ex.Message), actorId, cancellationToken);
+            return false;
         }
     }
 

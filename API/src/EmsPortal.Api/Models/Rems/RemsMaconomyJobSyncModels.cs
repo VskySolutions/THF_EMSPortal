@@ -64,8 +64,12 @@ public sealed record RemsMaconomyJobSyncPreview(
     bool NeedsTemplate = false,
     /// <summary>The First-Year Fee Estimate, put on the job's budget (task FEE) after the create; null when blank.</summary>
     decimal? FeeEstimate = null,
-    /// <summary>The job is already in Maconomy: a press only puts the fee estimate on its budget.</summary>
-    bool BudgetOnly = false);
+    /// <summary>% Realization, put on the job's card after the create; null when blank.</summary>
+    decimal? Realization = null,
+    /// <summary>The job is already in Maconomy: a press only writes what is still owed, named by the two flags.</summary>
+    bool FinishOnly = false,
+    bool RealizationOwed = false,
+    bool BudgetOwed = false);
 
 /// <summary>Sync job now's optional body: the template job picked when none could be resolved.</summary>
 public sealed class RemsMaconomyJobSyncRequest
@@ -203,9 +207,12 @@ public static class RemsMaconomyJobSyncViews
             write.Values.GetValueOrDefault(MaconomyJobDataMapping.BillingManagerField),
             commission,
             MaconomyJobDataMapping.MissingNumbersOf(request),
-            NeedsTemplate: string.IsNullOrWhiteSpace(template) && !MaconomyJobSyncRules.IsBudgetOwed(request),
+            NeedsTemplate: string.IsNullOrWhiteSpace(template) && !MaconomyJobSyncRules.IsFollowUpOwed(request),
             FeeEstimate: request.FirstYearFeeEstimate,
-            BudgetOnly: MaconomyJobSyncRules.IsBudgetOwed(request));
+            Realization: request.RealizationPercentage,
+            FinishOnly: MaconomyJobSyncRules.IsFollowUpOwed(request),
+            RealizationOwed: MaconomyJobSyncRules.IsRealizationOwed(request),
+            BudgetOwed: MaconomyJobSyncRules.IsBudgetOwed(request));
     }
 
     public static string MessageFor(RemsMaconomyJobSyncView view) => view.Status switch

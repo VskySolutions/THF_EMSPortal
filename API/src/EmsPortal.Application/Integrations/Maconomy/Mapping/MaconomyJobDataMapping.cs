@@ -41,6 +41,10 @@ public static class MaconomyJobDataMapping
     public static readonly string[] CommissionShareFields =
         { "jobheaderextensionamount1var", "jobheaderextensionamount2var", "jobheaderextensionamount3var" };
 
+    // % Realization, on the card as "Quantity, Unit Analysis". Maconomy takes it on an update, never on
+    // the create (specification, 12 Dec 2026), so it is written once the job is there.
+    public const string RealizationField = "keynumber";
+
     // Maconomy's length for a text field; a longer value is refused, record and all.
     private const int TextMax = 255;
     private const string MarketingSeparator = ", ";
@@ -118,6 +122,21 @@ public static class MaconomyJobDataMapping
         }
         return new MaconomyCardWrite(DefaultContainer, Fields, values, init, KeyField: NumberField, NumberFields: NumberFields);
     }
+
+    /// <summary>
+    /// The card update that puts % Realization on the created job: the percentage as typed (85 for 85%),
+    /// as a number. Null when the request names none, and then the job is left as it is.
+    /// </summary>
+    public static MaconomyCardUpdate? MapRealization(RemsRequest request, string jobNumber, string container = DefaultContainer)
+        => request.RealizationPercentage is not { } realization
+            ? null
+            : new MaconomyCardUpdate(
+                container, new[] { NumberField, RealizationField }, NumberField, jobNumber.Trim(),
+                new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [RealizationField] = realization.ToString("0.##", CultureInfo.InvariantCulture),
+                },
+                new[] { RealizationField });
 
     /// <summary>
     /// The template job: the one picked for this request, else the number set on the Service Line under
@@ -312,7 +331,8 @@ public static class MaconomyJobDataMapping
         new MaconomyFieldMapping(Setup, "First-Year Fee Estimate", MaconomyJobBudgetDataMapping.PriceField, "Budget · FEE line · Billing Price",
             "After the job is created: the job's budget line of type Outlay on task FEE gets quantity 1 and the estimate as its billing price. The line comes from the template job; where the template gave none the line is added. Left alone when the estimate is blank."),
         new MaconomyFieldMapping(Setup, "Engagement Fee"),
-        new MaconomyFieldMapping(Setup, "% Realization"),
+        new MaconomyFieldMapping(Setup, "% Realization", RealizationField, "Quantity, Unit Analysis",
+            "After the job is created: the percentage as typed (85 for 85%) is written onto the job's card. Maconomy takes this field on an update only, never on the create. Left alone when blank."),
         new MaconomyFieldMapping(Setup, "Billing Frequency"),
         new MaconomyFieldMapping(Setup, "Description of Billing Process"),
 

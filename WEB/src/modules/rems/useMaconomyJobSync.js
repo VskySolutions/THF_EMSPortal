@@ -48,6 +48,8 @@ export function useMaconomyJobSync ({
     ["Fiscal year end", p.fiscalYear ? [p.fiscalMonth, p.fiscalYear].filter(Boolean).join(" ") : null],
     // Goes on the job's budget after the create: the FEE line's billing price.
     ["First-year fee estimate (budget, task FEE)", p.feeEstimate == null ? null : Number(p.feeEstimate).toFixed(2)],
+    // Goes on the job's card after the create: Maconomy takes it on an update only.
+    ["% Realization (Quantity, Unit Analysis)", p.realization == null ? null : String(Number(p.realization))],
     ["Documents", p.jobDocuments ? `${p.jobDocuments} file(s), uploaded to the job once it is created` : null]
   ].map(([label, value]) => `<b>${label}:</b> ${escapeHtml(value || "—")}`).join("<br>");
 
@@ -78,14 +80,22 @@ export function useMaconomyJobSync ({
         if (!templateJobNumber) return;
         preview.templateJobNumber = templateJobNumber;
       }
-      // The job is already there: only its budget's fee line is still owed.
-      const ok = await confirm(preview.budgetOnly
+      // The job is already there: only what follows the create is still owed.
+      const owed = [
+        preview.realizationOwed
+          ? `% Realization, <b>${escapeHtml(Number(preview.realization ?? 0))}</b>, is put on the job.`
+          : null,
+        preview.budgetOwed
+          ? "Its budget's FEE line is set to the First-Year Fee Estimate, " +
+            `<b>${escapeHtml(Number(preview.feeEstimate ?? 0).toFixed(2))}</b>.`
+          : null
+      ].filter(Boolean).join(" ");
+      const ok = await confirm(preview.finishOnly
         ? {
           title: "Finish the Maconomy engagement",
-          message: `Job <b>${escapeHtml(preview.sync.jobNumber)}</b> is already in Maconomy. Its budget's FEE line is ` +
-              `set to the First-Year Fee Estimate, <b>${escapeHtml(Number(preview.feeEstimate ?? 0).toFixed(2))}</b>. ` +
+          message: `Job <b>${escapeHtml(preview.sync.jobNumber)}</b> is already in Maconomy. ${owed} ` +
               "No second job is created.",
-          confirmLabel: "Set budget",
+          confirmLabel: "Finish",
           html: true
         }
         : {
@@ -102,8 +112,8 @@ export function useMaconomyJobSync ({
       if (result?.status === "failed") {
         notify.error(`${preview.remsNumber}: Maconomy engagement sync failed. ${result.failureReason || ""}`.trim());
       } else {
-        notify.success(preview.budgetOnly
-          ? `${preview.remsNumber}: fee estimate set on Maconomy engagement ${result?.jobNumber}.`
+        notify.success(preview.finishOnly
+          ? `${preview.remsNumber}: Maconomy engagement ${result?.jobNumber} completed.`
           : `${preview.remsNumber}: Maconomy engagement ${result?.jobNumber} created.`);
       }
     } catch (err) {

@@ -657,3 +657,31 @@ next Sync job now (or queued run) does only the budget — no second job. The co
 **Checked** without Maconomy (37 checks): the mapping, the gateway saving row 1 of a two-line table with
 only quantity and price as numbers, and nothing written when no line matches. NOT run: the budget write
 against Maconomy, and the sync service end to end.
+
+## 17. % Realization on the job card — BUILT 12 Dec 2026
+
+User's mapping: % Realization → the job's `keynumber`. Lives in `MaconomyJobDataMapping.MapRealization`.
+
+| From | `jobs` card field | Rule |
+|---|---|---|
+| % Realization | `keynumber` ("Quantity, Unit Analysis") | The percentage as typed, as a number (85 → 85, 85.5 → 85.5); nothing is written when it is blank |
+
+**How the field was checked (thmasd01, read-only, 12 Dec 2026).** `GET …/containers/thmasd01/jobs/specification`
+lists every field of the card pane with its type and whether it may be written. `keynumber` is there as
+`type: real`, `create: false`, `update: true`, not mandatory. So it exists, it cannot ride on the create,
+and it is written by a card update once the job is there. Jobs 10108, 10153 and 10156 read `keynumber` 0,
+`keyunit` piece. A real is a plain number, unlike an amount (hundredths): the budget line's quantity,
+also a real, goes out as 1 and reads back as 1.
+
+**Flow.** After the job create is recorded, `REMS.IsMaconomyJobRealizationSyncPending` is set when the
+request carries a percentage. The card update runs first, then the budget line (section 16). A step that
+fails stops the rest, keeps the job number, and marks the job sync Failed with "Job N is in Maconomy, but
+% Realization could not be put on it: …"; the next Sync job now (or queued run) does only what is owed —
+no second job. The confirmation then reads "Finish the Maconomy engagement / Finish" and names what is owed.
+Jobs created before this change are not touched.
+
+**Checked** on a scratch copy of the dev database with the writer and the HTTP layer replaced (24 checks):
+the migration applies; create → update → budget line in that order; a refused update leaves both steps
+owed and a second press does only those on the same job; no fee estimate means create and update only;
+the gateway puts `{"data":{"keynumber":85.5}}` on the wire as a number. NOT run: the update against
+Maconomy itself (the card update route has not yet saved anything live), and the dialog in a browser.

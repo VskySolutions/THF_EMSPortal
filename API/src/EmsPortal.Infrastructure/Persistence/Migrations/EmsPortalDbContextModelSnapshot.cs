@@ -3114,6 +3114,9 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsMaconomyJobBudgetSyncPending")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsMaconomyJobRealizationSyncPending")
+                        .HasColumnType("bit");
+
                     b.Property<string>("JobDescription")
                         .HasMaxLength(6)
                         .HasColumnType("nvarchar(6)");

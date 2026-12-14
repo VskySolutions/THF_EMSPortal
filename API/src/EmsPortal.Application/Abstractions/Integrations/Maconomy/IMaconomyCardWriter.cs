@@ -11,6 +11,10 @@ public interface IMaconomyCardWriter
 {
     Task<MaconomyCreatedRecord> CreateAsync(MaconomyConnection connection, MaconomyCardWrite write, CancellationToken cancellationToken = default);
 
+    /// <summary>Writes values onto an existing card; returns the record as Maconomy holds it afterwards.</summary>
+    Task<IReadOnlyDictionary<string, string?>> UpdateAsync(
+        MaconomyConnection connection, MaconomyCardUpdate update, CancellationToken cancellationToken = default);
+
     /// <summary>Adds rows under an existing card, skipping any already there; returns how many were added.</summary>
     Task<int> AddTableRowsAsync(MaconomyConnection connection, MaconomyTableRowsAdd add, CancellationToken cancellationToken = default);
 

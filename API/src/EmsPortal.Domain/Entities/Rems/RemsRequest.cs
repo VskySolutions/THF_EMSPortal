@@ -63,6 +63,8 @@ public class RemsRequest : AuditableEntity
     public string? MaconomyTemplateJobNumber { get; set; }
     // The job is in Maconomy but its budget's fee line is not set yet: the next sync does only that.
     public bool IsMaconomyJobBudgetSyncPending { get; set; }
+    // The same for % Realization, which Maconomy takes only on an update of the created job.
+    public bool IsMaconomyJobRealizationSyncPending { get; set; }
 
     /// <summary>The tax engagement's fiscal year end. The client's own year end stays on the client, for Assurance.</summary>
     public DateOnly? FiscalYearEnd { get; set; }

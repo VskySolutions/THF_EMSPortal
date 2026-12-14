@@ -39,6 +39,7 @@ internal sealed class RemsRequestConfiguration : IEntityTypeConfiguration<RemsRe
         builder.Property(r => r.MaconomyJobSyncError).HasMaxLength(1000);
         builder.Property(r => r.MaconomyTemplateJobNumber).HasMaxLength(255);
         builder.Property(r => r.IsMaconomyJobBudgetSyncPending).IsRequired();
+        builder.Property(r => r.IsMaconomyJobRealizationSyncPending).IsRequired();
 
         builder.HasOne<Tenant>().WithMany().HasForeignKey(r => r.TenantId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(r => r.TenantId);
