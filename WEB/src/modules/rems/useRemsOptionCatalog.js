@@ -1,5 +1,6 @@
 import { reactive } from "vue";
 import { optionSetApi } from "services/api";
+import { OPTION_SETS_CHANGED } from "composables/sessionCache";
 
 // The tenant-configurable REMS option lists, resolved once and shared by every screen.
 
@@ -99,6 +100,10 @@ export function reloadRemsOptions () {
 
 if (typeof window !== "undefined") {
   window.addEventListener("tenant-switched", () => { reloadRemsOptions(); });
+  // A saved change to a list, or another person signing in, leaves every one suspect. Asked for again by
+  // the next screen that needs them, not at once: a run of edits is then not a run of reloads.
+  const markStale = () => { resolved.clear(); loading = null; };
+  [OPTION_SETS_CHANGED, "session-cleared"].forEach((name) => window.addEventListener(name, markStale));
 }
 
 /** The lists as they stand, WITHOUT asking for them: what the anonymous client form may read. */

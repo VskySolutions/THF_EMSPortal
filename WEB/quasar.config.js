@@ -28,6 +28,7 @@ export default defineConfig((ctx) => {
       "title",
       "components",
       "field-has-value",
+      "route-progress",
       "i18n"
     ],
 
@@ -85,6 +86,9 @@ export default defineConfig((ctx) => {
               manualChunks (id) {
                 if (!id.includes("node_modules")) return;
 
+                // Heavy and used on few screens: left to load with those screens, not on every page.
+                if (id.includes("country-state-city") || id.includes("ckeditor")) return;
+
                 if (id.includes("vue") || id.includes("vue-router") || id.includes("pinia")) {
                   return "vendor-vue";
                 }
@@ -127,6 +131,7 @@ export default defineConfig((ctx) => {
       iconSet: "material-icons-outlined",
       plugins: [
         "LocalStorage",
+        "LoadingBar",
         "Notify",
         "Loading",
         "Dialog",

@@ -38,7 +38,7 @@
 
     <div class="section-subhead">Demographics</div>
     <div class="row q-col-gutter-md q-mb-md">
-      <app-select v-model="form.gender" :options="genderOptions" label="Gender" class="col-12 col-sm-6" />
+      <app-select v-model="form.gender" :options="genderOptions" :loading="genderLoading" label="Gender" class="col-12 col-sm-6" />
       <app-date-field v-model="form.dateOfBirth" label="Date of Birth" class="col-12 col-sm-6" :disable="disable" />
     </div>
 
@@ -78,7 +78,7 @@ defineProps({
 });
 
 // The Person.Gender option list.
-const { options: genderOptions } = useOptionSetOptions(() => ({ key: "Person.Gender" }));
+const { options: genderOptions, loading: genderLoading } = useOptionSetOptions(() => ({ key: "Person.Gender" }));
 const emailRules = [
   (v) => !!v || "Primary email is required",
   (v) => /.+@.+\..+/.test(v) || "Enter a valid email"

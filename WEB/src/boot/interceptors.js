@@ -2,6 +2,21 @@ import { boot } from "quasar/wrappers";
 import { Notify } from "quasar";
 import { http, http2 } from "boot/axios";
 import { useAuthStore } from "stores/auth";
+import { OPTION_SETS_CHANGED, USERS_CHANGED } from "composables/sessionCache";
+
+// A saved change to these records tells the session's caches of them to start again.
+const CACHED_BEHIND = [
+  [/^\/api\/option-sets(\/|$)/, OPTION_SETS_CHANGED],
+  [/^\/api\/(admin\/(users|persons|roles)|users\/me|uf\/(restore|hard-delete))(\/|$)/, USERS_CHANGED]
+];
+const announceChange = (response) => {
+  const { method, url } = response.config || {};
+  if (method && method.toLowerCase() !== "get") {
+    const changed = CACHED_BEHIND.find(([pattern]) => pattern.test(url || ""));
+    if (changed) window.dispatchEvent(new Event(changed[1]));
+  }
+  return response;
+};
 
 // Error display is owned by the views (inline banners / useNotify on catch);
 // these interceptors only handle authentication and the API's rate limit.
@@ -34,7 +49,7 @@ export default boot(({ store, router }) => {
   // Authenticated instance — 401 triggers a single silent refresh + retry
   // (AC-UI-004.1); if refresh fails, clear the session and go to login (AC-UI-004.2).
   http.interceptors.response.use(
-    (response) => response,
+    announceChange,
     async (error) => {
       const original = error.config;
       const status = error.response?.status;

@@ -51,7 +51,7 @@
         <q-separator />
         <q-card-section class="column q-gutter-md">
           <app-select
-            v-model="form.delegateUserId" user-cards :options="userOptions" label="Delegate" required
+            v-model="form.delegateUserId" user-cards :options="userOptions" :loading="usersLoading" label="Delegate" required
             :readonly="!!form.id" :clearable="false"
           />
           <div>
@@ -89,6 +89,7 @@
 // Delegate management, in two voices.
 import { ref, reactive, computed, onMounted } from "vue";
 import { remsApi, getApiErrorMessage } from "services/api";
+import { loadRemsAdmins } from "modules/rems/useRemsPeople";
 import { useNotify } from "composables/useNotify";
 import { useSiteName } from "composables/useSiteName";
 import { useConfirm } from "composables/useConfirm";
@@ -126,6 +127,7 @@ const sendHint = computed(() => forSomeoneElse.value
 
 const rows = ref([]);
 const userOptions = ref([]);
+const usersLoading = ref(true);
 const editOpen = ref(false);
 const saving = ref(false);
 
@@ -145,9 +147,10 @@ const loadUsers = async () => {
   // Self-service offers the tenant's admins; an admin arranging cover chooses from the whole firm.
   const fetch = forSomeoneElse.value
     ? remsApi.userDelegateCandidates(props.principalUserId)
-    : remsApi.admins();
+    : loadRemsAdmins();
   const candidates = await fetch.catch(() => []);
   userOptions.value = (candidates || []).map((a) => ({ label: a.name, value: a.id }));
+  usersLoading.value = false;
 };
 
 const openNew = () => {

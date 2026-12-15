@@ -176,12 +176,6 @@
         </ul>
       </q-banner>
 
-      <!-- Only a brand-new client fills the intake form; an existing Maconomy customer is not asked. -->
-      <q-banner v-if="intakeNotNeeded" dense class="rf-alert rf-alert--lock q-mb-md">
-        <template #avatar><q-icon name="o_info" color="blue-9" /></template>
-        Existing Maconomy customer: no intake form is sent for this request.
-      </q-banner>
-
       <!-- Why the form is read-only: on the form alone, which is where it could be otherwise. -->
       <q-banner v-if="isEditing && lockedReason" dense class="rf-alert rf-alert--lock q-mb-md">
         <template #avatar><q-icon name="o_lock" color="blue-9" /></template>
@@ -516,6 +510,7 @@ import { formatPhone } from "utils/phoneNumber";
 import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
 import { useRoute, useRouter, onBeforeRouteLeave } from "vue-router";
 import { remsApi, getApiErrorMessage, webUrl } from "services/api";
+import { loadRemsStaff, loadRemsAdmins } from "modules/rems/useRemsPeople";
 import { isRefusalMessage } from "services/apiRefusals";
 import { SHOW_MIDDLE_NAME, SHOW_BILL_RATES } from "modules/rems/remsFeatureFlags";
 import { useNotify } from "composables/useNotify";
@@ -1314,8 +1309,8 @@ const toOptions = (rows) => (rows || []).map((r) => ({ label: r.name, value: r.i
 // Every picker here names the seat it fills.
 const loadPickers = async () => {
   const [cse, staff, policy] = await Promise.all([
-    remsApi.admins(REMS_SEAT_ROLES.CSE).catch(() => []),
-    remsApi.staff().catch(() => []),
+    loadRemsAdmins(REMS_SEAT_ROLES.CSE).catch(() => []),
+    loadRemsStaff().catch(() => []),
     remsApi.approvalPolicy().catch(() => null)
   ]);
   cseOptions.value = toOptions(cse);

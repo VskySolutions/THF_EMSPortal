@@ -1,6 +1,6 @@
 import { ref, computed } from "vue";
 import { useAuthStore } from "stores/auth";
-import { optionSetApi } from "services/api";
+import { loadOptionSet } from "composables/useOptionSet";
 import { useRemsOptionCatalog, ensureRemsOptionsLoaded } from "modules/rems/useRemsOptionCatalog";
 import { REMS_STATUS } from "modules/rems/remsStatus";
 
@@ -302,7 +302,7 @@ export function useRemsEngagementOptionSets () {
   const resolveMarketing = async () => {
     try {
       const [items] = await Promise.all([
-        optionSetApi.resolve({ key: "REMSMarketing_MarketingMethods.MarketingMethodId" }),
+        loadOptionSet("REMSMarketing_MarketingMethods.MarketingMethodId"),
         ensureRemsOptionsLoaded()
       ]);
       const methods = items || [];

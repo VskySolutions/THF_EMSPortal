@@ -104,6 +104,9 @@ builder.Services.AddCors(options =>
 // Rate limits, request timeouts and the body-size ceiling: Limits in appsettings.json, edited on the server like the origins.
 builder.Services.AddEmsPortalRateLimiting(builder.Configuration);
 
+// JSON is compressed here rather than by IIS, so it ships with the publish and needs no server feature.
+builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
+
 var app = builder.Build();
 
 if (dotEnvPath is not null)
@@ -141,6 +144,9 @@ if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
     app.MapOpenApi();
     app.MapScalarApiReference(options => options.WithTitle("COP Portal API"));
 }
+
+// Outermost, so error bodies are compressed too.
+app.UseResponseCompression();
 
 // Correlation ID is established first so every downstream log entry — and the 500 error body — carries it.
 app.UseMiddleware<CorrelationIdMiddleware>();

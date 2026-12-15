@@ -22,7 +22,7 @@
     <app-filter-drawer
       v-model="filterOpen" :chips="allChips" :show-chips="false" @remove="onRemoveFilter" @clear="onClearFilters"
     >
-      <app-column-filters v-model="filters" :columns="filterableColumns" />
+      <app-column-filters v-model="filters" :columns="filterableColumns" :loading="filtersLoading" />
       <!-- A server filter with no column of its own: contact matches email or mobile at once, which no
            single column stands for. -->
       <app-text-field v-model="extras.contact" label="Contact (email or mobile)" clearable :dense="false" />
@@ -214,6 +214,8 @@ import { ref, reactive, computed, watch, toRef, onMounted } from "vue";
 import { debounce } from "quasar";
 import { useRouter, useRoute } from "vue-router";
 import { remsApi, getApiErrorMessage, EntityType } from "services/api";
+import { loadRemsAdmins } from "modules/rems/useRemsPeople";
+import { ensureRemsOptionsLoaded } from "modules/rems/useRemsOptionCatalog";
 import { useAuthStore } from "stores/auth";
 import { useSiteName } from "composables/useSiteName";
 import { usePermissions, Permissions } from "composables/usePermissions";
@@ -293,20 +295,26 @@ const cseFilterOptions = ref([]);
 // people lists above.
 const clientFilterOptions = ref([]);
 const toOptions = (rows) => (rows || []).map((a) => ({ label: a.name, value: a.id }));
+const filtersLoading = ref(true);
 onMounted(async () => {
   try {
     clientFilterOptions.value = toOptions(await remsApi.requestClients({ scope: "partner" }));
   } catch {
     // A filter nobody can populate simply stays empty; the list itself is unaffected.
   }
-  if (!canSeeAdmins.value) return;
+  if (!canSeeAdmins.value) {
+    filtersLoading.value = false;
+    return;
+  }
   try {
-    const [admins, cses] = await Promise.all([remsApi.admins(), remsApi.admins(REMS_SEAT_ROLES.CSE)]);
+    const [admins, cses] = await Promise.all([loadRemsAdmins(), loadRemsAdmins(REMS_SEAT_ROLES.CSE)]);
     adminFilterOptions.value = toOptions(admins);
     cseFilterOptions.value = toOptions(cses);
   } catch {
     // A filter nobody can populate simply stays empty; the list itself is unaffected, and the table's
     // own error toast is the one worth showing.
+  } finally {
+    filtersLoading.value = false;
   }
 });
 
@@ -403,6 +411,8 @@ const emsQuick = computed(() => pickOptions(formStateFilterOptions.value, ["Sent
 
 const { rows, loading, totalRecords, search, filterOpen, pagination, load, onRequest } = useListTable({
   pageKey: "rems-partner",
+  // The rows' codes are labelled from the option lists, so the table waits for both.
+  ready: ensureRemsOptionsLoaded,
   fetcher: ({ page, limit, sortBy, descending }) => {
     // The counts ride along with every read of the list — a filter, a search, a refresh — so the buttons
     // never describe a list other than the one on screen.

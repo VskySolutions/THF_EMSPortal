@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { optionSetApi } from "services/api";
+import { OPTION_SETS_CHANGED } from "composables/sessionCache";
 
 // The Person.NameSuffix option list, shared by every suffix box. A signed-in screen asks for it once; the
 // anonymous client form is handed it with its load (setNameSuffixes), so a box there never asks.
@@ -33,4 +34,6 @@ export function useNameSuffixes () {
 if (typeof window !== "undefined") {
   // The list is the tenant's own copy where it has one.
   window.addEventListener("tenant-switched", () => { if (!handed) loading = load(); });
+  // A saved change to the list, or another person signing in: asked for again by the next box.
+  [OPTION_SETS_CHANGED, "session-cleared"].forEach((name) => window.addEventListener(name, () => { loading = null; }));
 }

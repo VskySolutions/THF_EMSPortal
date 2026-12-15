@@ -17,7 +17,7 @@
     <app-filter-drawer
       v-model="filterOpen" :chips="filterChips" :show-chips="false" @remove="removeFilter" @clear="clearFilters"
     >
-      <app-column-filters v-model="filters" :columns="filterableColumns" />
+      <app-column-filters v-model="filters" :columns="filterableColumns" :loading="filtersLoading" />
     </app-filter-drawer>
 
     <app-data-table
@@ -217,6 +217,8 @@ import { ref, computed, watch, toRef, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { debounce } from "quasar";
 import { remsApi, getApiErrorMessage, EntityType } from "services/api";
+import { loadRemsStaff, loadRemsAdmins } from "modules/rems/useRemsPeople";
+import { ensureRemsOptionsLoaded } from "modules/rems/useRemsOptionCatalog";
 import { useNotify } from "composables/useNotify";
 import { useSiteName } from "composables/useSiteName";
 import { useConfirm } from "composables/useConfirm";
@@ -273,10 +275,11 @@ const cseFilterOptions = ref([]);
 // The Client filter offers the clients on the queue — any of them at once.
 const clientFilterOptions = ref([]);
 const toOptions = (rows) => (rows || []).map((a) => ({ label: a.name, value: a.id }));
+const filtersLoading = ref(true);
 onMounted(async () => {
   try {
     const [staff, admins, cses, clients] = await Promise.all([
-      remsApi.staff(), remsApi.admins(), remsApi.admins(REMS_SEAT_ROLES.CSE), remsApi.clientFormClients()
+      loadRemsStaff(), loadRemsAdmins(), loadRemsAdmins(REMS_SEAT_ROLES.CSE), remsApi.clientFormClients()
     ]);
     // The staff list leaves the Tenant Admins and Super Admins out; the admin list puts back the ones it knows.
     const everyone = [...(staff || []), ...(admins || []).filter((a) => !(staff || []).some((s) => s.id === a.id))];
@@ -285,6 +288,8 @@ onMounted(async () => {
     clientFilterOptions.value = toOptions(clients);
   } catch {
     // A filter nobody can populate simply stays empty; the list itself is unaffected.
+  } finally {
+    filtersLoading.value = false;
   }
 });
 
@@ -366,6 +371,8 @@ const statusQuick = computed(() =>
 
 const { rows, loading, totalRecords, search, filterOpen, pagination, load, onRequest } = useListTable({
   pageKey: "rems-ems-review",
+  // The rows' codes are labelled from the option lists, so the table waits for both.
+  ready: ensureRemsOptionsLoaded,
   fetcher: ({ page, limit, sortBy, descending }) => {
     // The counts ride along with every read of the list, so the buttons describe the list on screen.
     refreshQuickCounts();

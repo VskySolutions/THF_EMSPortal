@@ -62,7 +62,7 @@
     "IncludeExceptionDetails": false
   },
   "Serilog": {
-    "MinimumLevel": "Information",
+    "MinimumLevel": "Warning",
     "WriteTo": []
   },
   "Maconomy": {
