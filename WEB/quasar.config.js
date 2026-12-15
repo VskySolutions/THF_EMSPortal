@@ -85,6 +85,9 @@ export default defineConfig((ctx) => {
               manualChunks (id) {
                 if (!id.includes("node_modules")) return;
 
+                // Heavy and used on few screens: left to load with those screens, not on every page.
+                if (id.includes("country-state-city") || id.includes("ckeditor")) return;
+
                 if (id.includes("vue") || id.includes("vue-router") || id.includes("pinia")) {
                   return "vendor-vue";
                 }

@@ -119,13 +119,30 @@ $env:ASPNETCORE_ENVIRONMENT="Development"; dotnet run --project src/EmsPortal.Ap
 
 ### Worker (optional)
 
-The API runs the Hangfire server itself by default (`Hangfire:ServerEnabled`), so the queued and recurring jobs need nothing else running. Under IIS keep the app pool Always On (Start Mode `AlwaysRunning`, Preload Enabled on the site) so the server is up without waiting for a request; a recycle re-queues any job it interrupts. Set `Hangfire:ServerEnabled` to `false` on the API and run the Worker instead to process jobs apart from the web process, for example as a Windows Service.
+The API runs the Hangfire server itself by default (`Hangfire:ServerEnabled`), so the queued and recurring jobs need nothing else running. Under IIS keep the app pool Always On (Start Mode `AlwaysRunning`, Idle Time-out `0`, Preload Enabled on the site, which needs the Application Initialization feature) so the server is up without waiting for a request, and recycle it at a fixed quiet hour instead of the default 29-hour interval; a recycle re-queues any job it interrupts. Set `Hangfire:ServerEnabled` to `false` on the API and run the Worker instead to process jobs apart from the web process, for example as a Windows Service.
 
 ```bash
 dotnet run --project src/EmsPortal.Workers
 ```
 
 It boots the Hangfire server and the DB-driven scheduler (requires the same `ConnectionStrings:SqlServer`).
+
+### IIS app pool
+
+The app pool settings above as one script, run once on the server in an elevated PowerShell (written from the IIS documentation, not run from here):
+
+```powershell
+Import-Module WebAdministration
+$pool = "<API app pool>"; $site = "<API site>"
+Install-WindowsFeature Web-AppInit
+Set-ItemProperty "IIS:\AppPools\$pool" -Name startMode -Value AlwaysRunning
+Set-ItemProperty "IIS:\AppPools\$pool" -Name processModel.idleTimeout -Value ([TimeSpan]::Zero)
+Set-ItemProperty "IIS:\AppPools\$pool" -Name recycling.periodicRestart.time -Value ([TimeSpan]::Zero)
+Set-ItemProperty "IIS:\AppPools\$pool" -Name recycling.periodicRestart.schedule -Value @{ value = "03:00:00" }
+Set-ItemProperty "IIS:\Sites\$site" -Name applicationDefaults.preloadEnabled -Value $true
+```
+
+On the server's `appsettings.json` keep `Serilog:MinimumLevel` at `Warning`: at `Information` every request writes two lines to a console IIS throws away.
 
 ### MCP Server (optional)
 
