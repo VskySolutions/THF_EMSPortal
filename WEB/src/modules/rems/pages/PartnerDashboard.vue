@@ -214,6 +214,7 @@ import { ref, reactive, computed, watch, toRef, onMounted } from "vue";
 import { debounce } from "quasar";
 import { useRouter, useRoute } from "vue-router";
 import { remsApi, getApiErrorMessage, EntityType } from "services/api";
+import { loadRemsAdmins } from "modules/rems/useRemsPeople";
 import { useAuthStore } from "stores/auth";
 import { useSiteName } from "composables/useSiteName";
 import { usePermissions, Permissions } from "composables/usePermissions";
@@ -301,7 +302,7 @@ onMounted(async () => {
   }
   if (!canSeeAdmins.value) return;
   try {
-    const [admins, cses] = await Promise.all([remsApi.admins(), remsApi.admins(REMS_SEAT_ROLES.CSE)]);
+    const [admins, cses] = await Promise.all([loadRemsAdmins(), loadRemsAdmins(REMS_SEAT_ROLES.CSE)]);
     adminFilterOptions.value = toOptions(admins);
     cseFilterOptions.value = toOptions(cses);
   } catch {

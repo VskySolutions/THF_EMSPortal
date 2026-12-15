@@ -217,6 +217,7 @@ import { ref, computed, watch, toRef, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { debounce } from "quasar";
 import { remsApi, getApiErrorMessage, EntityType } from "services/api";
+import { loadRemsStaff, loadRemsAdmins } from "modules/rems/useRemsPeople";
 import { useNotify } from "composables/useNotify";
 import { useSiteName } from "composables/useSiteName";
 import { useConfirm } from "composables/useConfirm";
@@ -276,7 +277,7 @@ const toOptions = (rows) => (rows || []).map((a) => ({ label: a.name, value: a.i
 onMounted(async () => {
   try {
     const [staff, admins, cses, clients] = await Promise.all([
-      remsApi.staff(), remsApi.admins(), remsApi.admins(REMS_SEAT_ROLES.CSE), remsApi.clientFormClients()
+      loadRemsStaff(), loadRemsAdmins(), loadRemsAdmins(REMS_SEAT_ROLES.CSE), remsApi.clientFormClients()
     ]);
     // The staff list leaves the Tenant Admins and Super Admins out; the admin list puts back the ones it knows.
     const everyone = [...(staff || []), ...(admins || []).filter((a) => !(staff || []).some((s) => s.id === a.id))];

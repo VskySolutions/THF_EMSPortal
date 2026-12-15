@@ -89,6 +89,7 @@
 // Delegate management, in two voices.
 import { ref, reactive, computed, onMounted } from "vue";
 import { remsApi, getApiErrorMessage } from "services/api";
+import { loadRemsAdmins } from "modules/rems/useRemsPeople";
 import { useNotify } from "composables/useNotify";
 import { useSiteName } from "composables/useSiteName";
 import { useConfirm } from "composables/useConfirm";
@@ -145,7 +146,7 @@ const loadUsers = async () => {
   // Self-service offers the tenant's admins; an admin arranging cover chooses from the whole firm.
   const fetch = forSomeoneElse.value
     ? remsApi.userDelegateCandidates(props.principalUserId)
-    : remsApi.admins();
+    : loadRemsAdmins();
   const candidates = await fetch.catch(() => []);
   userOptions.value = (candidates || []).map((a) => ({ label: a.name, value: a.id }));
 };
