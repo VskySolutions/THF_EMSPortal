@@ -176,12 +176,6 @@
         </ul>
       </q-banner>
 
-      <!-- Only a brand-new client fills the intake form; an existing Maconomy customer is not asked. -->
-      <q-banner v-if="intakeNotNeeded" dense class="rf-alert rf-alert--lock q-mb-md">
-        <template #avatar><q-icon name="o_info" color="blue-9" /></template>
-        Existing Maconomy customer: no intake form is sent for this request.
-      </q-banner>
-
       <!-- Why the form is read-only: on the form alone, which is where it could be otherwise. -->
       <q-banner v-if="isEditing && lockedReason" dense class="rf-alert rf-alert--lock q-mb-md">
         <template #avatar><q-icon name="o_lock" color="blue-9" /></template>
