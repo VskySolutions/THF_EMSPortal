@@ -13,6 +13,8 @@ export function useListTable ({
   // Same key the page gives AppDataTable.
   pageKey = "",
   onError,
+  // Whatever the rows cannot be read without: awaited beside the fetch, under the same loading state.
+  ready,
   reloadOnTenantSwitch = true
 } = {}) {
   const prefs = pageKey ? usePreferences(pageKey) : null;
@@ -39,7 +41,7 @@ export function useListTable ({
     loading.value = true;
     try {
       const { page, rowsPerPage, sortBy, descending } = pagination.value;
-      const result = await fetcher({ page, limit: rowsPerPage, sortBy, descending });
+      const [result] = await Promise.all([fetcher({ page, limit: rowsPerPage, sortBy, descending }), ready?.()]);
       rows.value = result?.data ?? [];
       totalRecords.value = result?.total ?? rows.value.length;
     } catch (err) {

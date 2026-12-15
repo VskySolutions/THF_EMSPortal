@@ -25,6 +25,7 @@
         :options="col.filterOptions"
         :label="col.label"
         :multiple="!!col.filterMultiple"
+        :loading="loading && !col.filterOptions.length"
       />
       <app-text-field
         v-else
@@ -49,7 +50,9 @@ import AppDateField from "components/common/AppDateField.vue";
 const filters = defineModel({ type: Object, required: true });
 
 defineProps({
-  columns: { type: Array, default: () => [] }
+  columns: { type: Array, default: () => [] },
+  // The page is still fetching the lists some dropdowns offer: the empty ones say so.
+  loading: { type: Boolean, default: false }
 });
 
 const rangeOf = (col) => filters.value[col.name] || {};

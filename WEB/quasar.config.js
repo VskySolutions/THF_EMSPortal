@@ -28,6 +28,7 @@ export default defineConfig((ctx) => {
       "title",
       "components",
       "field-has-value",
+      "route-progress",
       "i18n"
     ],
 
@@ -130,6 +131,7 @@ export default defineConfig((ctx) => {
       iconSet: "material-icons-outlined",
       plugins: [
         "LocalStorage",
+        "LoadingBar",
         "Notify",
         "Loading",
         "Dialog",

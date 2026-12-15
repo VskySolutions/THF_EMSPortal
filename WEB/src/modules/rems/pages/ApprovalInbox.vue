@@ -34,7 +34,7 @@
     <app-filter-drawer
       v-model="filterOpen" :chips="filterChips" :show-chips="false" @remove="removeFilter" @clear="clearFilters"
     >
-      <app-column-filters v-model="filters" :columns="filterableColumns" />
+      <app-column-filters v-model="filters" :columns="filterableColumns" :loading="filtersLoading" />
     </app-filter-drawer>
 
     <!-- One row per request, keyed on the task that carries it: the reader's own where they hold one. -->
@@ -220,6 +220,7 @@
 // Approvals: every request that has been routed — pending, declined or approved — one row each. A reader
 // sees the ones they are on (approver, initiator, reviewer, CSE); an admin role reads the whole tenant.
 import { ref, computed, watch, toRef, onMounted } from "vue";
+import { ensureRemsOptionsLoaded } from "modules/rems/useRemsOptionCatalog";
 import { debounce } from "quasar";
 import { useRouter, useRoute } from "vue-router";
 import { remsApi, getApiErrorMessage } from "services/api";
@@ -302,6 +303,7 @@ const clientFilterOptions = ref([]);
 // And the Approvers filter the approvers on it, which narrows to the requests one approver is on.
 const approverFilterOptions = ref([]);
 const toOptions = (rows) => (rows || []).map((u) => ({ label: u.name, value: u.id }));
+const filtersLoading = ref(true);
 onMounted(async () => {
   try {
     const [cses, clients, approvers] = await Promise.all([
@@ -314,6 +316,8 @@ onMounted(async () => {
     approverFilterOptions.value = toOptions(approvers);
   } catch {
     // A filter nobody can populate simply stays empty; the list itself is unaffected.
+  } finally {
+    filtersLoading.value = false;
   }
 });
 
@@ -410,6 +414,8 @@ const decisionQuick = computed(() => pickOptions(approvalStatusFilterOptions.val
 
 const { rows, loading, totalRecords, search, filterOpen, pagination, load, onRequest } = useListTable({
   pageKey,
+  // The rows' codes are labelled from the option lists, so the table waits for both.
+  ready: ensureRemsOptionsLoaded,
   fetcher: ({ page, limit, sortBy, descending }) => {
     // The counts ride along with every read of the list, so the buttons describe the list on screen.
     refreshQuickCounts();

@@ -10,7 +10,8 @@
       System Tracked fields always record change history. Optional fields can be toggled off for this tenant.
     </p>
 
-    <q-card flat bordered>
+    <div v-if="loading" class="row flex-center q-pa-xl"><q-spinner color="primary" size="40px" /></div>
+    <q-card v-else flat bordered>
       <q-markup-table flat>
         <thead>
           <tr>
@@ -56,12 +57,16 @@ const { labelFor } = useEntityMeta();
 const entityLabel = (t) => labelFor(t);
 
 const fields = ref([]);
+// The first load only: a reload after a failed toggle leaves the table where it is.
+const loading = ref(true);
 
 const load = async () => {
   try {
     fields.value = (await ufModifiedLogApi.config()) || [];
   } catch (err) {
     notify.error(getApiErrorMessage(err));
+  } finally {
+    loading.value = false;
   }
 };
 

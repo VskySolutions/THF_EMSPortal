@@ -44,7 +44,7 @@
             <app-name-suffix-field v-model="form.suffix" class="col-6 col-sm-2" :disable="!canWrite" />
             <app-text-field v-model="form.preferredName" label="Preferred Name" class="col-12 col-sm-6" :disable="!canWrite" :rules="nameRules('Preferred name')" />
             <app-text-field v-model="form.displayName" label="Display Name" class="col-12 col-sm-6" :disable="!canWrite" />
-            <app-select v-model="form.gender" :options="genderOptions" label="Gender" class="col-12 col-sm-6" />
+            <app-select v-model="form.gender" :options="genderOptions" :loading="genderLoading" label="Gender" class="col-12 col-sm-6" />
             <app-date-field v-model="form.dateOfBirth" label="Date of Birth" class="col-12 col-sm-6" :disable="!canWrite" />
           </q-card-section>
         </q-card>
@@ -117,7 +117,7 @@ const personCode = ref("");
 const audit = ref(null);
 
 // The Person.Gender option list.
-const { options: genderOptions } = useOptionSetOptions(() => ({ key: "Person.Gender" }));
+const { options: genderOptions, loading: genderLoading } = useOptionSetOptions(() => ({ key: "Person.Gender" }));
 const emailRules = [(v) => !v || /.+@.+\..+/.test(v) || "Enter a valid email"];
 
 const form = reactive({

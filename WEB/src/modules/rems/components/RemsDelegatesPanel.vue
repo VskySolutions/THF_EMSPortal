@@ -51,7 +51,7 @@
         <q-separator />
         <q-card-section class="column q-gutter-md">
           <app-select
-            v-model="form.delegateUserId" user-cards :options="userOptions" label="Delegate" required
+            v-model="form.delegateUserId" user-cards :options="userOptions" :loading="usersLoading" label="Delegate" required
             :readonly="!!form.id" :clearable="false"
           />
           <div>
@@ -127,6 +127,7 @@ const sendHint = computed(() => forSomeoneElse.value
 
 const rows = ref([]);
 const userOptions = ref([]);
+const usersLoading = ref(true);
 const editOpen = ref(false);
 const saving = ref(false);
 
@@ -149,6 +150,7 @@ const loadUsers = async () => {
     : loadRemsAdmins();
   const candidates = await fetch.catch(() => []);
   userOptions.value = (candidates || []).map((a) => ({ label: a.name, value: a.id }));
+  usersLoading.value = false;
 };
 
 const openNew = () => {

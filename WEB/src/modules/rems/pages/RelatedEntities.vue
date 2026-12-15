@@ -24,7 +24,7 @@
     <app-filter-drawer
       v-model="filterOpen" :chips="allChips" :show-chips="false" @remove="onRemoveFilter" @clear="onClearFilters"
     >
-      <app-column-filters v-model="filters" :columns="filterableColumns" />
+      <app-column-filters v-model="filters" :columns="filterableColumns" :loading="filtersLoading" />
       <!-- A server filter with no column of its own: the statuses live INSIDE the nested cell, one per
            related client, so there is no column for the drawer to hang a picker off. -->
       <app-select
@@ -198,6 +198,7 @@
 import AppEmail from "components/common/AppEmail.vue";
 // Related Entities — the shared board of the clients a client brought with them.
 import { ref, reactive, computed, watch, toRef, onMounted } from "vue";
+import { ensureRemsOptionsLoaded } from "modules/rems/useRemsOptionCatalog";
 import { debounce } from "quasar";
 import { remsApi, getApiErrorMessage, EntityType } from "services/api";
 import { useNotify } from "composables/useNotify";
@@ -243,11 +244,14 @@ const statusRow = (row) => ({ status: row?.requestStatus, assignedAdmin: row?.as
 
 // The Client filter offers the clients on the list — any of them at once.
 const clientFilterOptions = ref([]);
+const filtersLoading = ref(true);
 onMounted(async () => {
   try {
     clientFilterOptions.value = ((await remsApi.relatedEntityClients()) || []).map((c) => ({ label: c.name, value: c.id }));
   } catch {
     // A filter nobody can populate simply stays empty; the list itself is unaffected.
+  } finally {
+    filtersLoading.value = false;
   }
 });
 
@@ -307,6 +311,8 @@ const refreshQuickCounts = async () => {
 
 const { rows, loading, totalRecords, search, filterOpen, pagination, load, onRequest } = useListTable({
   pageKey: "rems-related-entities",
+  // The rows' codes are labelled from the option lists, so the table waits for both.
+  ready: ensureRemsOptionsLoaded,
   fetcher: ({ page, limit, sortBy, descending }) => {
     // The counts ride along with every read of the list, so the buttons describe the list on screen.
     refreshQuickCounts();
