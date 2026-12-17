@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Text.Json;
 using EmsPortal.Api.Approval;
 using EmsPortal.Api.Filters;
 using EmsPortal.Api.Models;
 using EmsPortal.Api.Models.Rems;
 using EmsPortal.Api.Security;
+using EmsPortal.Application.Abstractions.Email;
 using EmsPortal.Application.Abstractions.Integrations.Maconomy;
 using EmsPortal.Application.Abstractions.OptionSets;
 using EmsPortal.Application.Common;
@@ -11,11 +13,13 @@ using EmsPortal.Application.Abstractions.Persistence;
 using EmsPortal.Application.Abstractions.UniversalFeatures;
 using EmsPortal.Domain.Entities;
 using EmsPortal.Domain.Enums;
+using EmsPortal.Shared.Configuration;
 using EmsPortal.Shared.Contracts;
 using EmsPortal.Shared.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using EmsPortal.Api.RateLimiting;
 
 namespace EmsPortal.Api.Controllers;
@@ -72,6 +76,8 @@ public sealed class RemsApprovalController : ControllerBase
     private readonly IMaconomyCustomerSyncService _customerSync;
     private readonly IMaconomyJobSyncService _jobSync;
     private readonly IMaconomyDocumentSyncService _documentSync;
+    private readonly IRemsEmailNotifier _emailNotifier;
+    private readonly string _baseUrl;
 
     public RemsApprovalController(
         IRemsRequestRepository requests,
@@ -88,8 +94,12 @@ public sealed class RemsApprovalController : ControllerBase
         IRemsApprovalPolicy policy,
         IMaconomyCustomerSyncService customerSync,
         IMaconomyJobSyncService jobSync,
-        IMaconomyDocumentSyncService documentSync)
+        IMaconomyDocumentSyncService documentSync,
+        IRemsEmailNotifier emailNotifier,
+        IOptions<AppOptions> appOptions)
     {
+        _emailNotifier = emailNotifier;
+        _baseUrl = appOptions.Value.BaseUrl;
         _policy = policy;
         _customerSync = customerSync;
         _jobSync = jobSync;
@@ -862,6 +872,15 @@ public sealed class RemsApprovalController : ControllerBase
             {
                 involved.Add(requester);
             }
+            // The Engagement Executive and the Billing Manager run the job from here.
+            if (request.EngagementExecutiveId is { } executive)
+            {
+                involved.Add(executive);
+            }
+            if (request.BillingManagerId is { } billingManager)
+            {
+                involved.Add(billingManager);
+            }
             foreach (var userId in involved)
             {
                 await _notifications.DispatchAsync(new CreateNotificationDto(
@@ -885,6 +904,13 @@ public sealed class RemsApprovalController : ControllerBase
         if (fullyApproved && client is { IsMaconomyClient: true })
         {
             _documentSync.Enqueue(request.Id, request.TenantId);
+        }
+        if (fullyApproved)
+        {
+            await SendApprovedEmailAsync(
+                request,
+                round.Tasks.Select(t => (Guid?)t.ApproverId).Append(request.EngagementExecutiveId).Append(request.BillingManagerId),
+                now, cancellationToken);
         }
 
         var view = await BuildTaskViewAsync(await ReloadAsync(task, cancellationToken), me, cancellationToken);
@@ -1000,6 +1026,34 @@ public sealed class RemsApprovalController : ControllerBase
 
         var view = await BuildTaskViewAsync(await ReloadAsync(task, cancellationToken), me, cancellationToken);
         return Ok(ApiResponseFactory.Success(view, "Declined. The request is back with its initiator."));
+    }
+
+    /// <summary>
+    /// The approved email: ONE message with every approver, the Engagement Executive and the Billing Manager
+    /// together in To. Queued after the approval is committed; never something the approval waits on.
+    /// </summary>
+    private async Task SendApprovedEmailAsync(
+        RemsRequest request, IEnumerable<Guid?> userIds, DateTime approvedOnUtc, CancellationToken cancellationToken)
+    {
+        var to = new List<string>();
+        foreach (var userId in userIds.OfType<Guid>().Distinct())
+        {
+            var email = (await _users.GetByIdAsync(userId, cancellationToken)) is { IsActive: true } user ? user.Email?.Trim() : null;
+            if (!string.IsNullOrEmpty(email) && !to.Contains(email, StringComparer.OrdinalIgnoreCase))
+            {
+                to.Add(email);
+            }
+        }
+        if (to.Count == 0)
+        {
+            return;
+        }
+
+        _emailNotifier.SendRequestApproved(request.TenantId, to, new RemsRequestApprovedEmail(
+            ClientNameOf(request),
+            request.RemsNumber,
+            $"{_baseUrl.TrimEnd('/')}/rems/requests/{request.Id}",
+            approvedOnUtc.ToString("f", CultureInfo.InvariantCulture) + " UTC"));
     }
 
     // -------------------- Status transitions and rounds --------------------

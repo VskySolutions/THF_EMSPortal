@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.Configure<RemsWebhookOptions>(configuration.GetSection(ConfigurationSections.RemsEmailWebhook));
         // STATIC-APPROVAL-POLICY
         services.Configure<RemsApprovalPolicyOptions>(configuration.GetSection(ConfigurationSections.RemsApprovalPolicy));
+        services.Configure<RemsAutoReminderOptions>(configuration.GetSection(ConfigurationSections.RemsAutoReminders));
         services.Configure<MicrosoftSsoOptions>(configuration.GetSection(ConfigurationSections.MicrosoftSso));
         services.Configure<MaconomyOptions>(configuration.GetSection(ConfigurationSections.Maconomy));
         services.Configure<LimitsOptions>(configuration.GetSection(ConfigurationSections.Limits));
@@ -163,6 +164,8 @@ public static class DependencyInjection
         services.AddScoped<Jobs.MaconomyDocumentSyncJob>();
         // The nightly sync of the option lists fed from Maconomy.
         services.AddScoped<Jobs.MaconomyOptionSetSyncJob>();
+        // The hourly sweep of the automatic COP form reminders.
+        services.AddScoped<Jobs.RemsAutoReminderJob>();
         return services;
     }
 

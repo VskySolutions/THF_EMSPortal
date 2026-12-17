@@ -25,8 +25,11 @@ public static class EmailSendPolicy
         EmailTemplateKey.Welcome,           // account security — account activated
         EmailTemplateKey.RemsFormLink,      // REMS external — client form link
         EmailTemplateKey.RemsFormReminder,  // REMS external — nudge a client who has not submitted yet
+        EmailTemplateKey.RemsFormFirstAutoReminder,  // REMS external — automatic reminder to the client, day 3
+        EmailTemplateKey.RemsFormSecondAutoReminder, // REMS external — automatic reminder to the client, day 5
         EmailTemplateKey.RemsFormSubmitted, // REMS external — form submitted to Admin + CSE
         EmailTemplateKey.RemsFormReceived,  // REMS external — confirmation to the client who submitted the form
+        EmailTemplateKey.RemsRequestApproved, // REMS internal — approvers, Engagement Executive and Billing Manager, once fully approved
         EmailTemplateKey.MaconomyConnectionDisabled, // operations — the tenant's developers, when the portal switches Maconomy off
         EmailTemplateKey.MaconomyOptionListsSynced,  // operations — the tenant's developers, when the nightly option-list sync changed or failed
     };

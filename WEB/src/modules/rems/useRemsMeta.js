@@ -101,6 +101,9 @@ export const REMS_ROUND_PARTIALLY_APPROVED = "partially_approved";
 const AWAITING_ADMIN_STATUSES = [REMS_STATUS.ADMIN_REVIEW, REMS_STATUS.AWAITING_ADMIN_CONFIRMATION];
 const awaitingPickUp = (row) => AWAITING_ADMIN_STATUSES.includes(row?.status) && !row?.assignedAdmin;
 
+// Not an option value: the portal's own word for an email it kept back because emails were off.
+const EMAIL_NOT_SENT = { value: "Skipped", label: "Not sent", icon: "o_notifications_off", backgroundColor: "#757575", textColor: "#ffffff" };
+
 // Label/colour helpers for rendering REMS rows and detail cards.
 export function useRemsMeta () {
   const options = useRemsOptionCatalog();
@@ -130,7 +133,7 @@ export function useRemsMeta () {
   const approverRoleOption = (v) => optionFrom(options.approverRole, v);
   const approvalStatusOption = (v) => optionFrom(options.approvalStatus, v);
   const engagementStatusOption = (v) => optionFrom(options.engagementStatus, v);
-  const emailEventOption = (v) => optionFrom(options.emailEvent, v);
+  const emailEventOption = (v) => (v === "Skipped" ? EMAIL_NOT_SENT : optionFrom(options.emailEvent, v));
   // How far one related client has got. Rendered as a badge AND offered as the choices behind it — the
   // status moves only by hand, so the same option is what the row shows and what the dropdown sets.
   const relatedEntityStatusOption = (v) => optionFrom(options.relatedEntityStatus, v);

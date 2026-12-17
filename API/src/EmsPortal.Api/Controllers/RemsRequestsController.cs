@@ -303,7 +303,11 @@ public sealed class RemsRequestsController : ControllerBase
         {
             request.ExistingClientReferenceId = relationship.RelatedClientId;
             request.MaconomyCustomerNumber = null;
-            if (type == RemsRequestTypes.BrandNewClient) type = RemsRequestTypes.ExistingClient;
+            // A person off an individual's return is new to THF, so the request stays Brand New; a business
+            // the client named is filed as an existing client.
+            var isPerson = relationship.RelatedClient is { IsOrganisation: false, IsMaconomyClient: false };
+            if (isPerson) type = RemsRequestTypes.BrandNewClient;
+            else if (type == RemsRequestTypes.BrandNewClient) type = RemsRequestTypes.ExistingClient;
         }
 
         // A Maconomy customer is named by number, and is by definition somebody THF already has. Read
@@ -2006,7 +2010,9 @@ public sealed class RemsRequestsController : ControllerBase
             CanDelete: IsDeletable(r) && MayDelete(r, me) && User.HasPermission(Permissions.RemsRequestsDelete),
             // Copy raises a request from this one's setup: the create permission, on anything the caller may read.
             CanCopy: User.HasPermission(Permissions.RemsRequestsCreate) && CanView(r, me, privileged),
-            CanRelease: RemsSetupAccess.IsElevated(User) && r.AdminAssignedToId is { } holder && holder != me,
+            // Only a request in review is held: a reviewer named on one at any other stage has nothing to release.
+            CanRelease: RemsSetupAccess.IsElevated(User) && RemsRequestStatuses.IsWithAdmin(r.Status!.Value)
+                && r.AdminAssignedToId is { } holder && holder != me,
             IsOwnRequest: IsMine(r, me),
             IsAdminRole: privileged);
     }

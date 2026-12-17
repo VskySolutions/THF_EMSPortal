@@ -82,6 +82,9 @@
       "StaticRouting": true,
       "TaxExceptionCses": [ "James Previte", "Stephen Hamic" ],
       "TaxFeeCeilingWithoutShareholder": 10000
+    },
+    "AutoReminders": {
+      "Enabled": true
     }
   }
 }

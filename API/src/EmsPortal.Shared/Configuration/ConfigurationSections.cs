@@ -34,6 +34,9 @@ public static class ConfigurationSections
     // STATIC-APPROVAL-POLICY
     public const string RemsApprovalPolicy = "Rems:ApprovalPolicy";
 
+    /// <summary>The automatic reminders to clients who have not submitted their COP form.</summary>
+    public const string RemsAutoReminders = "Rems:AutoReminders";
+
     /// <summary>Platform-wide caps for the Maconomy integration; the connections themselves are per tenant, in the database.</summary>
     public const string Maconomy = "Maconomy";
 

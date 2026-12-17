@@ -8,7 +8,8 @@ namespace EmsPortal.Application.Email;
 
 /// <summary>
 /// Records a portal-side delivery failure against the request's email log, anchored on the Sent event that
-/// carries the same message id. One Failed event per message; a second report is dropped.
+/// carries the same message id. One Failed event per message (Skipped when notifications were off); a second
+/// report is dropped.
 /// </summary>
 internal sealed class RemsEmailDeliveryFailureSink : IEmailDeliveryFailureSink
 {
@@ -37,7 +38,10 @@ internal sealed class RemsEmailDeliveryFailureSink : IEmailDeliveryFailureSink
             {
                 return;
             }
-            if (await _requests.EmailEventExistsAsync(anchor.TenantId, messageId, RemsFormEmailEventType.Failed, cancellationToken))
+            var eventType = failure.Reason == EmailDeliveryFailureReason.NotificationsDisabled
+                ? RemsFormEmailEventType.Skipped
+                : RemsFormEmailEventType.Failed;
+            if (await _requests.EmailEventExistsAsync(anchor.TenantId, messageId, eventType, cancellationToken))
             {
                 return;
             }
@@ -49,7 +53,7 @@ internal sealed class RemsEmailDeliveryFailureSink : IEmailDeliveryFailureSink
                 TenantId = anchor.TenantId,
                 EmailTemplateId = anchor.EmailTemplateId,
                 ProviderMessageId = messageId,
-                EventType = RemsFormEmailEventType.Failed,
+                EventType = eventType,
                 RecipientEmail = Normalize(failure.Recipient) ?? anchor.RecipientEmail,
                 Subject = anchor.Subject,
                 OccurredOnUtc = DateTime.UtcNow,
@@ -58,8 +62,8 @@ internal sealed class RemsEmailDeliveryFailureSink : IEmailDeliveryFailureSink
             if (recorded)
             {
                 _logger.LogInformation(
-                    "Recorded a Failed email event on request {RemsId} for message {MessageId}: {Reason}.",
-                    anchor.REMSId, messageId, failure.Reason);
+                    "Recorded a {EventType} email event on request {RemsId} for message {MessageId}: {Reason}.",
+                    eventType, anchor.REMSId, messageId, failure.Reason);
             }
         }
         catch (Exception ex)
@@ -75,7 +79,7 @@ internal sealed class RemsEmailDeliveryFailureSink : IEmailDeliveryFailureSink
             EmailDeliveryFailureReason.NoActiveSmtpAccount =>
                 "No active SMTP account is configured for this tenant, so the email was never attempted.",
             EmailDeliveryFailureReason.NotificationsDisabled =>
-                "Email notifications are turned off for this tenant, so the email was never attempted.",
+                "Email notifications are turned off, so this email was not sent.",
             EmailDeliveryFailureReason.TemplateUnavailable =>
                 "The email template could not be rendered.",
             EmailDeliveryFailureReason.SmtpSendFailed =>

@@ -1,3 +1,4 @@
+using System.Net;
 using EmsPortal.Application.Abstractions.Email;
 using EmsPortal.Application.Abstractions.Persistence;
 using EmsPortal.Application.Abstractions.Security;
@@ -62,7 +63,7 @@ internal sealed class EmailNotificationService : IEmailNotificationService
             && await _smtpAccounts.GetActiveAsync(tenantId, cancellationToken) is not null;
 
     /// <summary>The tenant-wide switch. No settings row means it was never touched, and the default is on.</summary>
-    private async Task<bool> NotificationsEnabledAsync(Guid tenantId, CancellationToken cancellationToken)
+    public async Task<bool> NotificationsEnabledAsync(Guid tenantId, CancellationToken cancellationToken = default)
         => (await _emailSettings.GetByTenantAsync(tenantId, cancellationToken))?.NotificationsEnabled ?? true;
 
     public async Task<bool> SendAsync(
@@ -90,6 +91,21 @@ internal sealed class EmailNotificationService : IEmailNotificationService
 
         try
         {
+            // Common values every template can use; caller-supplied values take precedence.
+            var tenant = await _tenants.GetByIdAsync(tenantId, cancellationToken);
+            var merged = CommonEmailPlaceholders.Merge(model, _appOptions.BaseUrl, tenant?.Name);
+
+            var rendered = await _templates.RenderEffectiveAsync(tenantId, key, merged, cancellationToken);
+
+            // An admin who edited the email before sending gets exactly what they wrote, with the same
+            // placeholders filled in — a token left standing in their text goes out as its value, not as
+            // {{TenantName}}. The template is still resolved and rendered above — it is what they were
+            // shown, and its absence is still a reason not to send at all — but their edits win over it.
+            var composed = _templates.Render(subjectOverride?.Trim() ?? string.Empty, bodyOverride ?? string.Empty, merged);
+            var subject = string.IsNullOrWhiteSpace(subjectOverride) ? rendered?.Subject : composed.Subject;
+            var body = string.IsNullOrWhiteSpace(bodyOverride) ? rendered?.Body : composed.Body;
+
+            // Composed first, so the log of an email that is not sent still shows what it said.
             // The tenant-wide switch comes before the account: an admin who turned notifications off
             // expects silence even with a working account beneath it.
             if (!await NotificationsEnabledAsync(tenantId, cancellationToken))
@@ -97,7 +113,8 @@ internal sealed class EmailNotificationService : IEmailNotificationService
                 _logger.LogInformation("Skipping {TemplateKey} email for tenant {TenantId}: email notifications are turned off.", key, tenantId);
                 await RecordFailureAsync(tenantId, key, toEmail, messageId,
                     EmailDeliveryFailureReason.NotificationsDisabled, null, cancellationToken);
-                await LogAsync(tenantId, key, toEmail, EmailLogStatus.Skipped, "Email notifications are turned off.", cancellationToken: cancellationToken);
+                await LogAsync(tenantId, key, toEmail, EmailLogStatus.Skipped, "Email notifications are turned off.",
+                    subject: subject, body: Masked(body, merged), cancellationToken: cancellationToken);
                 return false;
             }
 
@@ -107,16 +124,12 @@ internal sealed class EmailNotificationService : IEmailNotificationService
                 _logger.LogInformation("Skipping {TemplateKey} email for tenant {TenantId}: no active SMTP account.", key, tenantId);
                 await RecordFailureAsync(tenantId, key, toEmail, messageId,
                     EmailDeliveryFailureReason.NoActiveSmtpAccount, null, cancellationToken);
-                await LogAsync(tenantId, key, toEmail, EmailLogStatus.Skipped, "The tenant has no active email account.", cancellationToken: cancellationToken);
+                await LogAsync(tenantId, key, toEmail, EmailLogStatus.Skipped, "The tenant has no active email account.",
+                    subject: subject, body: Masked(body, merged), cancellationToken: cancellationToken);
                 return false;
             }
 
-            // Common values every template can use; caller-supplied values take precedence.
-            var tenant = await _tenants.GetByIdAsync(tenantId, cancellationToken);
-            var merged = CommonEmailPlaceholders.Merge(model, _appOptions.BaseUrl, tenant?.Name);
-
-            var rendered = await _templates.RenderEffectiveAsync(tenantId, key, merged, cancellationToken);
-            if (rendered is null)
+            if (rendered is null || subject is null || body is null)
             {
                 _logger.LogWarning("No effective {TemplateKey} template for tenant {TenantId}; nothing was sent.", key, tenantId);
                 await RecordFailureAsync(tenantId, key, toEmail, messageId,
@@ -135,13 +148,6 @@ internal sealed class EmailNotificationService : IEmailNotificationService
                 account.FromName,
                 account.FromEmail);
 
-            // An admin who edited the email before sending gets exactly what they wrote, with the same
-            // placeholders filled in — a token left standing in their text goes out as its value, not as
-            // {{TenantName}}. The template is still resolved and rendered above — it is what they were
-            // shown, and its absence is still a reason not to send at all — but their edits win over it.
-            var composed = _templates.Render(subjectOverride?.Trim() ?? string.Empty, bodyOverride ?? string.Empty, merged);
-            var subject = string.IsNullOrWhiteSpace(subjectOverride) ? rendered.Subject : composed.Subject;
-            var body = string.IsNullOrWhiteSpace(bodyOverride) ? rendered.Body : composed.Body;
             // The log row's id is fixed before the send: the tracking image inside the email names it.
             var logId = Guid.NewGuid();
             var message = new SmtpMessage(toEmail.Trim(), subject, body + TrackingImage(logId), IsHtml: true, MessageId: messageId);
@@ -192,9 +198,11 @@ internal sealed class EmailNotificationService : IEmailNotificationService
             new EmailDeliveryFailure(tenantId, key, messageId, toEmail?.Trim(), reason, detail), cancellationToken);
     }
 
-    private const string TemporaryPasswordKey = "TemporaryPassword";
+    // Placeholders whose value is for the reader of the email alone.
+    private static readonly string[] SecretKeys = ["TemporaryPassword", "ResetUrl"];
     private const int ReasonMax = 1000;
     private const int SubjectMax = 500;
+    private const int RecipientMax = 2000;
 
     // A 1x1 image served by this API; loading it is what "opened" means in the Email Log.
     private string TrackingImage(Guid logId)
@@ -205,11 +213,19 @@ internal sealed class EmailNotificationService : IEmailNotificationService
             : $"<img src=\"{api}/api/email-logs/{logId}/open.gif\" width=\"1\" height=\"1\" alt=\"\" />";
     }
 
-    // The log keeps what was sent, less a temporary password: that is for its reader alone.
-    private static string Masked(string body, IReadOnlyDictionary<string, string?> model)
-        => model.TryGetValue(TemporaryPasswordKey, out var password) && !string.IsNullOrEmpty(password)
-            ? body.Replace(password, "********", StringComparison.Ordinal)
-            : body;
+    // The log keeps the wording, less anything that would let its reader sign in as somebody else.
+    private static string? Masked(string? body, IReadOnlyDictionary<string, string?> model)
+    {
+        foreach (var key in SecretKeys)
+        {
+            if (body is not null && model.TryGetValue(key, out var secret) && !string.IsNullOrEmpty(secret))
+            {
+                body = body.Replace(secret, "********", StringComparison.Ordinal)
+                    .Replace(WebUtility.HtmlEncode(secret), "********", StringComparison.Ordinal);
+            }
+        }
+        return body;
+    }
 
     /// <summary>One row in the Email Log per attempt. Best-effort: a log that cannot be written never stops a send.</summary>
     private async Task LogAsync(
@@ -223,7 +239,7 @@ internal sealed class EmailNotificationService : IEmailNotificationService
                 Id = id ?? Guid.NewGuid(),
                 TenantId = tenantId,
                 TemplateKey = key,
-                RecipientEmail = toEmail.Trim(),
+                RecipientEmail = toEmail.Trim().Length <= RecipientMax ? toEmail.Trim() : toEmail.Trim()[..RecipientMax],
                 Subject = subject is null ? string.Empty : subject.Length <= SubjectMax ? subject : subject[..SubjectMax],
                 Body = body,
                 Status = status,

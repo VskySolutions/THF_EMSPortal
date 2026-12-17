@@ -78,7 +78,7 @@ public sealed record RemsRelatedClientView(
     string? PhoneNumber,
     /// <summary>The hand-set progress code (REMS.RelatedEntityStatus); never null — see the repository.</summary>
     string Status,
-    /// <summary>How this related client is referred to.</summary>
+    /// <summary>The number of the request raised from this row, when there is one.</summary>
     string? Reference,
     /// <summary>The request raised from this row, for the link behind <see cref="Reference"/>.</summary>
     Guid? CreatedRemsId);

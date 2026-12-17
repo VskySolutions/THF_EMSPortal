@@ -14,7 +14,8 @@ internal sealed class EmailLogConfiguration : IEntityTypeConfiguration<EmailLog>
 
         builder.Property(l => l.TemplateKey).HasConversion<string>().HasMaxLength(50).IsRequired();
         builder.Property(l => l.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
-        builder.Property(l => l.RecipientEmail).HasMaxLength(320).IsRequired();
+        // Room for a To line of several people: one email can go to a whole approval list.
+        builder.Property(l => l.RecipientEmail).HasMaxLength(2000).IsRequired();
         builder.Property(l => l.Subject).HasMaxLength(500).IsRequired();
         builder.Property(l => l.FailureReason).HasMaxLength(1000);
 

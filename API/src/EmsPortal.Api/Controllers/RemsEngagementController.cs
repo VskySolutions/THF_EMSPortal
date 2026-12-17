@@ -182,7 +182,7 @@ public sealed class RemsEngagementController : ControllerBase
                 IntakeReused: i.IntakeReused,
                 MaconomyCustomerNumber: i.MaconomyCustomerNumber,
                 CanManage: canManage,
-                CanRelease: elevated && i.AdminAssignedToId is { } other && other != me,
+                CanRelease: elevated && inReview && i.AdminAssignedToId is { } other && other != me,
                 Department: i.Department);
         });
 
@@ -525,7 +525,7 @@ public sealed class RemsEngagementController : ControllerBase
             };
 
     /// <summary>
-    /// The other businesses this client named, with the request each has produced. Resolved to REMS
+    /// The other businesses or people this client named, with the request each has produced. Resolved to REMS
     /// numbers in one lookup so a row can link to what it created rather than just claiming it exists.
     /// </summary>
     private async Task<IReadOnlyList<RemsAdditionalEntityView>> AdditionalEntitiesAsync(RemsRequest rems, CancellationToken cancellationToken)

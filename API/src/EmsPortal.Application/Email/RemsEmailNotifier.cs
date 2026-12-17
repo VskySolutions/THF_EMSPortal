@@ -58,4 +58,14 @@ internal sealed class RemsEmailNotifier : IRemsEmailNotifier
             ["ClientName"] = model.ClientName,
             ["RemsNumber"] = model.RemsNumber,
         });
+
+    // One message for everybody: the addresses travel as a ';'-separated To line.
+    public void SendRequestApproved(Guid tenantId, IReadOnlyCollection<string> toEmails, RemsRequestApprovedEmail model)
+        => _dispatcher.Enqueue(tenantId, EmailTemplateKey.RemsRequestApproved, string.Join("; ", toEmails), new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ClientName"] = model.ClientName,
+            ["RemsNumber"] = model.RemsNumber,
+            ["RequestLink"] = model.RequestLink,
+            ["ApprovedOn"] = model.ApprovedOn,
+        });
 }

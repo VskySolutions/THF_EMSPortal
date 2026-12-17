@@ -93,7 +93,11 @@ internal sealed class SmtpEmailSender : ISmtpEmailSender
     {
         var mime = new MimeMessage();
         mime.From.Add(new MailboxAddress(credentials.FromName, credentials.FromEmail));
-        mime.To.Add(MailboxAddress.Parse(message.ToEmail));
+        // One address as a rule; several recipients of the SAME message come ';'-separated and all go in To.
+        foreach (var address in message.ToEmail.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            mime.To.Add(MailboxAddress.Parse(address));
+        }
         mime.Subject = message.Subject;
         // Pin the outbound Message-ID only when the caller supplied one (WO-121): it lets a delivery
         // provider echo the id back on its callbacks so we can correlate the event. All other emails leave

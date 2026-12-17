@@ -25,4 +25,10 @@ public enum RemsFormEmailEventType
     /// no migration.
     /// </summary>
     Reminder,
+
+    /// <summary>
+    /// Never sent, because the tenant's email notifications were off. Carries the message id of the Sent or
+    /// Reminder it is about, and the log shows the two as one "Not sent" row. Stored as a string.
+    /// </summary>
+    Skipped,
 }

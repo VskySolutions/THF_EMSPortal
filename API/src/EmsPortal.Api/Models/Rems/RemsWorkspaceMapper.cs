@@ -192,18 +192,27 @@ internal static class RemsWorkspaceMapper
         return new[] { new RemsEntityView(client.Id, client.ClientName, client.EIN, true, addresses, contacts) };
     }
 
-    /// <summary>The related businesses declared on the client, with the request raised for each where one exists.</summary>
+    /// <summary>
+    /// The related parties declared on the client, businesses and people alike, with the request raised for
+    /// each where one exists. A joint filer is left out, as on Related Entities: same return, same client.
+    /// </summary>
     public static IReadOnlyList<RemsAdditionalEntityView> AdditionalEntities(Client client, IReadOnlyDictionary<Guid, (Guid RemsId, string RemsNumber)> raisedFor)
         => client.Relationships
-            .Where(r => !r.Deleted && r.RelatedClient is { IsOrganisation: true })
+            .Where(r => !r.Deleted && r.RelatedClient is { } related
+                && (related.IsOrganisation || r.FilingType?.Value != RemsAdditionalIndividualPayload.FilingJoint))
             .OrderBy(r => r.CreatedOnUtc)
             .Select(r =>
             {
                 raisedFor.TryGetValue(r.RelatedClientId, out var raised);
+                var related = r.RelatedClient!;
+                var person = related.Person;
                 return new RemsAdditionalEntityView(
-                    r.Id, r.RelatedClient!.ClientName, r.RelatedClient.ClientEmail, r.RelatedClient.ClientPhone,
+                    r.Id, related.ClientName, related.ClientEmail ?? person?.PrimaryEmail, related.ClientPhone ?? person?.MobileNumber,
                     raised.RemsId == Guid.Empty ? null : raised.RemsId,
-                    raised.RemsId == Guid.Empty ? null : raised.RemsNumber);
+                    raised.RemsId == Guid.Empty ? null : raised.RemsNumber,
+                    IsIndividual: !related.IsOrganisation,
+                    FirstName: person?.FirstName, LastName: person?.LastName, Suffix: person?.Suffix,
+                    Relation: related.IsOrganisation ? null : r.RelationType?.Value);
             })
             .ToList();
 

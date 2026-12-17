@@ -672,11 +672,13 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
 
     // ---- Related entities ----
 
-    // Requests whose client has declared related parties. A request that reused the client's intake stays
-    // off the board: the parties are listed under the request that asked.
+    // Requests whose client has declared related parties, once the request is submitted: a draft, or one
+    // still out with the client, is not on the board yet. A request that reused the client's intake stays
+    // off it too: the parties are listed under the request that asked.
     private IQueryable<RemsRequest> RelatedRequests(RemsRelatedEntityQuery query, bool withEntityType, bool withRelatedStatus)
     {
-        var rems = Requests.Where(r => r.IntakeOnFileFromRemsId == null && r.Client!.Relationships.Any());
+        var rems = Requests.Where(r => r.IntakeOnFileFromRemsId == null && r.Client!.Relationships.Any()
+            && r.Status!.Value != RemsRequestStatuses.Draft && r.Status!.Value != RemsRequestStatuses.AwaitingCustomer);
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var t = query.Search.Trim();
@@ -985,7 +987,8 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
         if (withEmails)
         {
             var emails = await _dbContext.RemsEmailEvents
-                .Where(e => ids.Contains(e.REMSId))
+                // A skip is shown on the row of the email it is about.
+                .Where(e => ids.Contains(e.REMSId) && e.EventType != RemsFormEmailEventType.Skipped)
                 .GroupBy(e => e.REMSId)
                 .Select(g => new { Id = g.Key, Count = g.Count() })
                 .ToListAsync(cancellationToken);
@@ -1001,7 +1004,42 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
         => _dbContext.RemsEmailEvents
             .IgnoreQueryFilters()
             .AsNoTracking()
-            .FirstOrDefaultAsync(e => e.ProviderMessageId == providerMessageId && e.EventType == RemsFormEmailEventType.Sent, cancellationToken);
+            .FirstOrDefaultAsync(e => e.ProviderMessageId == providerMessageId
+                && (e.EventType == RemsFormEmailEventType.Sent || e.EventType == RemsFormEmailEventType.Reminder), cancellationToken);
+
+    public async Task<IReadOnlyList<RemsAutoReminderCandidate>> ListAutoReminderCandidatesAsync(
+        DateTime sentFromUtc, DateTime sentToUtc, CancellationToken cancellationToken = default)
+        => await _dbContext.RemsRequests
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(r => !r.Deleted && r.IsAutoReminderOn && r.InviteCode != null && r.FormSubmittedOnUtc == null
+                && r.SecondAutoReminderHandledOnUtc == null
+                && r.InviteSentOnUtc >= sentFromUtc && r.InviteSentOnUtc <= sentToUtc
+                && r.Status!.Value == RemsRequestStatuses.AwaitingCustomer)
+            .Join(
+                _dbContext.Tenants.IgnoreQueryFilters().Where(t => !t.Deleted && t.Status == TenantStatus.Active),
+                r => r.TenantId, t => t.Id,
+                (r, t) => new RemsAutoReminderCandidate(
+                    r.Id, r.TenantId, t.TimeZoneId, r.InviteSentOnUtc!.Value,
+                    r.FirstAutoReminderHandledOnUtc, r.SecondAutoReminderHandledOnUtc,
+                    // An automatic one has no author.
+                    r.EmailEvents
+                        .Where(e => !e.Deleted && e.EventType == RemsFormEmailEventType.Reminder && e.CreatedById != null)
+                        .Max(e => (DateTime?)e.OccurredOnUtc)))
+            .ToListAsync(cancellationToken);
+
+    public async Task<bool> TryClaimAutoReminderAsync(
+        Guid remsId, RemsAutoReminder reminder, DateTime nowUtc, CancellationToken cancellationToken = default)
+    {
+        var owed = Requests.Where(r => r.Id == remsId && r.FormSubmittedOnUtc == null
+            && r.SecondAutoReminderHandledOnUtc == null
+            && r.Status!.Value == RemsRequestStatuses.AwaitingCustomer);
+        var claimed = reminder == RemsAutoReminder.First
+            ? await owed.Where(r => r.FirstAutoReminderHandledOnUtc == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.FirstAutoReminderHandledOnUtc, nowUtc), cancellationToken)
+            : await owed.ExecuteUpdateAsync(s => s.SetProperty(r => r.SecondAutoReminderHandledOnUtc, nowUtc), cancellationToken);
+        return claimed == 1;
+    }
 
     public Task<bool> EmailEventExistsAsync(Guid tenantId, string providerMessageId, RemsFormEmailEventType eventType, CancellationToken cancellationToken = default)
         => _dbContext.RemsEmailEvents

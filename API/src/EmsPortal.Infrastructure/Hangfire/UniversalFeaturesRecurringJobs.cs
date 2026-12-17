@@ -8,8 +8,8 @@ namespace EmsPortal.Infrastructure.Hangfire;
 
 /// <summary>
 /// Registers the platform's recurring background jobs on startup: the Universal Features sweeps for
-/// reminder dispatch (every minute) and sticky-note expiry (hourly), and the nightly sync of the option
-/// lists fed from Maconomy.
+/// reminder dispatch (every minute) and sticky-note expiry (hourly), the nightly sync of the option
+/// lists fed from Maconomy, and the automatic COP form reminders (hourly).
 /// </summary>
 public sealed class UniversalFeaturesRecurringJobs : IHostedService
 {
@@ -35,6 +35,10 @@ public sealed class UniversalFeaturesRecurringJobs : IHostedService
         // Option lists fed from Maconomy: nightly, at Maconomy:OptionSetSyncCron (UTC).
         _recurringJobs.AddOrUpdate<MaconomyOptionSetSyncJob>(
             MaconomyOptionSetSyncJob.Name, job => job.RunAsync(CancellationToken.None), _maconomy.OptionSetSyncCron);
+
+        // Automatic COP form reminders: hourly, so each tenant's 9 AM is met in its own time zone.
+        _recurringJobs.AddOrUpdate<RemsAutoReminderJob>(
+            RemsAutoReminderJob.Name, job => job.RunAsync(CancellationToken.None), "0 * * * *");
 
         return Task.CompletedTask;
     }

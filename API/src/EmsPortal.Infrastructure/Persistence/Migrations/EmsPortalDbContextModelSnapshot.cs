@@ -1104,8 +1104,8 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("RecipientEmail")
                         .IsRequired()
-                        .HasMaxLength(320)
-                        .HasColumnType("nvarchar(320)");
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -3079,6 +3079,9 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<DateTime?>("FirstAutoReminderHandledOnUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateOnly?>("FiscalYearEnd")
                         .HasColumnType("date");
 
@@ -3107,6 +3110,9 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime?>("InviteSentOnUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsAutoReminderOn")
+                        .HasColumnType("bit");
 
                     b.Property<bool?>("IsFloridaOnePercentFeeApplicable")
                         .HasColumnType("bit");
@@ -3168,6 +3174,9 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("SecondAutoReminderHandledOnUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<Guid?>("ServiceLineId")
                         .HasColumnType("uniqueidentifier");

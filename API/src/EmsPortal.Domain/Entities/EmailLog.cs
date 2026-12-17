@@ -16,10 +16,10 @@ public class EmailLog : AuditableEntity
 
     public string RecipientEmail { get; set; } = string.Empty;
 
-    /// <summary>Empty when the email was held back before it was written (notifications off, no account).</summary>
+    /// <summary>Empty when the email could not be written. A skipped one (notifications off, no account) keeps its wording.</summary>
     public string Subject { get; set; } = string.Empty;
 
-    /// <summary>The body as sent, a temporary password masked. Null when nothing was written.</summary>
+    /// <summary>The body as sent, or as it would have been, temporary passwords and reset links masked. Null when nothing was written.</summary>
     public string? Body { get; set; }
 
     public EmailLogStatus Status { get; set; }

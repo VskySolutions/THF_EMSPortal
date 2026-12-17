@@ -37,13 +37,14 @@
                 {{ fmt.formatDateTime(ev.occurredOnUtc) }}
                 <!-- Who chased the client, on the rows where somebody did. -->
                 <template v-if="ev.sentBy"> · by {{ ev.sentBy }}</template>
+                <template v-else-if="['Reminder', 'Skipped'].includes(ev.eventType)"> · automatic</template>
               </q-item-label>
               <!-- The subject line stood in for by a transport id here before. -->
               <q-item-label v-if="ev.subject" caption class="event-subject">
                 {{ ev.subject }}
               </q-item-label>
-              <!-- Why a Failed event failed. -->
-              <q-item-label v-if="ev.detail" caption class="text-negative event-detail">
+              <!-- Why it failed, or why it was not sent. -->
+              <q-item-label v-if="ev.detail" caption class="event-detail" :class="ev.eventType === 'Skipped' ? 'text-grey-8' : 'text-negative'">
                 {{ ev.detail }}
               </q-item-label>
             </q-item-section>
@@ -96,7 +97,7 @@
     <q-card class="preview-card">
       <q-card-section class="row items-center no-wrap">
         <div class="col">
-          <div class="text-subtitle1 text-primary">{{ emailEventOption(previewing.eventType).label }} email</div>
+          <div class="text-subtitle1 text-primary">{{ previewing.eventType === "Skipped" ? "Email not sent" : `${emailEventOption(previewing.eventType).label} email` }}</div>
           <div class="text-caption text-grey-7">
             To <app-email :email="previewing.recipientEmail || ''" /> · {{ fmt.formatDateTime(previewing.occurredOnUtc) }}
           </div>

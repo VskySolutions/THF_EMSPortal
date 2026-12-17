@@ -114,7 +114,9 @@
             :status-options="relatedEntityStatusOptions"
             :status-option="relatedEntityStatusOption"
             :saving-key="savingKey"
+            :can-create="canCreateCop"
             @set-status="(child, status) => setStatus(cell.row, child, status)"
+            @create-cop="(child) => createCop(cell.row, child)"
           />
         </q-td>
       </template>
@@ -128,16 +130,16 @@
 
       <template #body-cell-actions="cell">
         <q-td :props="cell">
-          <!-- The same four actions a request carries on every other list: read it, work it (Edit or Manage),
+          <!-- The same four actions a request carries on every other list: read it, work it (always Manage here),
                see what the client has been told, talk about it. -->
           <q-btn flat round dense color="primary" icon="o_visibility" :to="requestRoute(cell.row)">
             <q-tooltip>View</q-tooltip>
           </q-btn>
           <q-btn
             v-if="cell.row.canEdit"
-            flat round dense color="primary" :icon="workActionFor(cell.row.requestStatus).icon" :to="editRoute(cell.row)"
+            flat round dense color="primary" icon="o_edit_note" :to="editRoute(cell.row)"
           >
-            <q-tooltip>{{ workActionFor(cell.row.requestStatus).label }}</q-tooltip>
+            <q-tooltip>Manage</q-tooltip>
           </q-btn>
           <!-- Every row here has a submitted form, so there is always a log to read, except on a request that
                reused the client's intake on file, which emailed nothing. -->
@@ -199,7 +201,9 @@ import AppEmail from "components/common/AppEmail.vue";
 // Related Entities — the shared board of the clients a client brought with them.
 import { ref, reactive, computed, watch, toRef, onMounted } from "vue";
 import { ensureRemsOptionsLoaded } from "modules/rems/useRemsOptionCatalog";
+import { REMS_STATUS } from "modules/rems/remsStatus";
 import { debounce } from "quasar";
+import { useRouter } from "vue-router";
 import { remsApi, getApiErrorMessage, EntityType } from "services/api";
 import { useNotify } from "composables/useNotify";
 import { useSiteName } from "composables/useSiteName";
@@ -230,17 +234,21 @@ import EmailLogDialog from "modules/rems/components/EmailLogDialog.vue";
 import RelatedClientsCell from "modules/rems/components/RelatedClientsCell.vue";
 
 const notify = useNotify();
+const router = useRouter();
 const siteName = useSiteName();
 const fmt = useDateFormat();
 const auditColumns = useAuditColumns();
 const {
   entityTypeLabel, entityTypeOption, entityTypeOptions, requestStatusOption, statusFilterOptions,
-  relatedEntityStatusOption, relatedEntityStatusOptions, workActionFor
+  relatedEntityStatusOption, relatedEntityStatusOptions
 } = useRemsMeta();
 
 // requestStatusOption reads a REQUEST shape (`status` + `assignedAdmin`); this list calls the first field
 // `requestStatus`, because the request's stage is context on a row that is about its related clients.
 const statusRow = (row) => ({ status: row?.requestStatus, assignedAdmin: row?.assignedAdmin });
+// A draft, or a request still out with the client, is not on this list, so neither is offered as a filter.
+const submittedStatusOptions = computed(() => statusFilterOptions.value
+  .filter((o) => ![REMS_STATUS.DRAFT, REMS_STATUS.AWAITING_CUSTOMER].includes(o.value)));
 
 // The Client filter offers the clients on the list — any of them at once.
 const clientFilterOptions = ref([]);
@@ -266,7 +274,7 @@ const columns = computed(() => [
   // is what a reader would have wanted to sort on anyway.
   { name: "relatedClients", label: "Parent & Related Clients", field: "relatedClients", align: "left", default: true, sortable: false, filterable: false },
   { name: "relatedCount", label: "Related Clients", field: "relatedCount", align: "left", sortable: true, default: false, filterable: false },
-  { name: "requestStatus", label: "Request Status", field: "requestStatus", align: "left", sortable: true, default: false, filterOptions: statusFilterOptions.value },
+  { name: "requestStatus", label: "Request Status", field: "requestStatus", align: "left", sortable: true, default: false, filterOptions: submittedStatusOptions.value },
   ...auditColumns({ dateRanges: true }),
   { name: "actions", label: "Actions", field: "actions", align: "left" }
 ]);
@@ -397,6 +405,14 @@ const setStatus = async (row, child, status) => {
 // View and Edit are the same page on two paths — a record to read, or a form to change.
 const requestRoute = (row) => ({ name: "rems_request", params: { id: row.remsId } });
 const editRoute = (row) => ({ name: "rems_request_edit", params: { id: row.remsId } });
+
+// ---- Create COP for a related client ----
+// The new-request page seeds itself from the parent request and this row, and links the two on save,
+// exactly as the form's own Create COP does; backing out leaves the row as it was.
+const canCreateCop = computed(() => has(Permissions.RemsRequestsCreate));
+const createCop = (row, child) => {
+  router.push({ name: "rems_request_new", query: { from: row.remsId, entity: child.id } });
+};
 
 // ---- Email log ----
 // Every intake-form email sent for this request and what the provider reported back.

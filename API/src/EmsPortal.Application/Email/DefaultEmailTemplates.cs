@@ -161,6 +161,36 @@ public static class DefaultEmailTemplates
             new[] { "ClientName", "RemsNumber", "FormLink", "TenantName" }),
 
         new Definition(
+            EmailTemplateKey.RemsFormFirstAutoReminder,
+            "COP Form Automatic Reminder 1 (Day 3)",
+            "Sent automatically to the client on the third day after their COP form link went out, if they have not submitted it.",
+            "Friendly Reminder | Your THF Client Set-up Form",
+            """
+            <p>Hello {{ClientName}},</p>
+            <p>We're looking forward to working with you! This is a friendly reminder that your THF Client Set-Up Form is ready for you to complete.</p>
+            <p>It takes just 5&ndash;10 minutes and gives us the information we need to establish your client account. Please complete it by <strong>{{DueDate}}</strong>.</p>
+            <p><a href="{{FormLink}}" style="display:inline-block;padding:10px 20px;background-color:#1f4e79;color:#ffffff;text-decoration:none;font-weight:bold;border-radius:4px;">COMPLETE CLIENT SET-UP FORM</a></p>
+            <p>If you have any questions, please contact your THF representative.</p>
+            <p>Thank you!</p>
+            """,
+            new[] { "ClientName", "RemsNumber", "FormLink", "DueDate", "TenantName" }),
+
+        new Definition(
+            EmailTemplateKey.RemsFormSecondAutoReminder,
+            "COP Form Automatic Reminder 2 (Day 5)",
+            "Sent automatically to the client on the fifth day after their COP form link went out, if they still have not submitted it.",
+            "Due Soon | Please Complete Your THF Client Set-up Form",
+            """
+            <p>Hello {{ClientName}},</p>
+            <p>We have not yet received your THF Client Set-Up Form, which is due by <strong>{{DueDate}}</strong>.</p>
+            <p>We cannot finish setting up your client account until the form is submitted. It takes just 5&ndash;10 minutes.</p>
+            <p><a href="{{FormLink}}" style="display:inline-block;padding:10px 20px;background-color:#1f4e79;color:#ffffff;text-decoration:none;font-weight:bold;border-radius:4px;">COMPLETE CLIENT SET-UP FORM</a></p>
+            <p>If something is holding you up, or you need more time, please contact your THF representative and we will be glad to help.</p>
+            <p>Thank you!</p>
+            """,
+            new[] { "ClientName", "RemsNumber", "FormLink", "DueDate", "TenantName" }),
+
+        new Definition(
             EmailTemplateKey.RemsFormSubmitted,
             "COP Form Submitted",
             "Sent to the assigned Admin and CSE when a client submits their COP form for a request.",
@@ -188,6 +218,18 @@ public static class DefaultEmailTemplates
             <p>We appreciate your time and look forward to working with you.</p>
             """,
             new[] { "ClientName", "RemsNumber", "TenantName" }),
+
+        new Definition(
+            EmailTemplateKey.RemsRequestApproved,
+            "COP Request Approved",
+            "Sent as one email to every approver on the request, its Engagement Executive and its Billing Manager once the last approver has approved.",
+            "COP request {{RemsNumber}} approved: {{ClientName}}",
+            """
+            <p>COP request <strong>{{RemsNumber}}</strong> for {{ClientName}} has been approved by every approver.</p>
+            <p><strong>Approved on:</strong> {{ApprovedOn}}</p>
+            <p><a href="{{RequestLink}}">Open the request</a></p>
+            """,
+            new[] { "ClientName", "RemsNumber", "ApprovedOn", "RequestLink" }),
 
         new Definition(
             EmailTemplateKey.MaconomyConnectionDisabled,

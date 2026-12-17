@@ -354,6 +354,7 @@ public sealed class RemsFormController : ControllerBase
         rems.InviteSentOnUtc = now;
         rems.InviteSentByUserId = me;
         rems.InviteRecipientEmail = email;
+        rems.IsAutoReminderOn = true;
 
         // Sending the intake link is what takes a request out of draft — there is no pool in between any
         // more, so this is the initiator's own hand-off to the client.
@@ -664,14 +665,21 @@ public sealed class RemsFormController : ControllerBase
         var model = rems.InviteCode is null
             ? null
             : await FormLinkModelAsync(rems, BuildFormLink(rems.InviteCode), cancellationToken);
-        var rows = events.Select(e =>
+        // An email that was never sent is one row, "Skipped", not a send with a failure beside it.
+        var skipped = events
+            .Where(e => e.EventType == RemsFormEmailEventType.Skipped && e.ProviderMessageId is not null)
+            .ToDictionary(e => e.ProviderMessageId!);
+        var rows = events.Where(e => e.EventType != RemsFormEmailEventType.Skipped).Select(e =>
         {
+            var skip = e.EventType is RemsFormEmailEventType.Sent or RemsFormEmailEventType.Reminder && e.ProviderMessageId is { } mid
+                ? skipped.GetValueOrDefault(mid)
+                : null;
             var (subject, body) = model is null || (e.Subject is null && e.Body is null)
                 ? (e.Subject, e.Body)
                 : RenderComposed(e.Subject, e.Body, model);
             return new RemsEmailEventRow(
-                e.Id, e.EventType.ToString(), e.RecipientEmail, e.OccurredOnUtc,
-                DescribeFailure(e),
+                e.Id, (skip ?? e).EventType.ToString(), e.RecipientEmail, e.OccurredOnUtc,
+                DescribeFailure(skip ?? e),
                 e.CreatedById is { } actor && senders.TryGetValue(actor, out var name) ? name : null,
                 subject, body);
         }).ToList();
@@ -1011,7 +1019,7 @@ public sealed class RemsFormController : ControllerBase
 
     /// <summary>The human-readable reason for a Failed event, for the Email Log.</summary>
     private static string? DescribeFailure(RemsEmailEvent emailEvent)
-        => emailEvent.EventType == RemsFormEmailEventType.Failed ? Normalize(emailEvent.FailureReason) : null;
+        => emailEvent.EventType is RemsFormEmailEventType.Failed or RemsFormEmailEventType.Skipped ? Normalize(emailEvent.FailureReason) : null;
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

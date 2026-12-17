@@ -29,6 +29,16 @@
       @request="onRequest"
       @refresh="load"
     >
+      <!-- One email can go to several people: the first, and how many more. -->
+      <template #body-cell-recipientEmail="cell">
+        <q-td :props="cell">
+          <app-email :email="addressesOf(cell.row)[0] || ''" />
+          <span v-if="addressesOf(cell.row).length > 1" class="text-caption text-grey-7 q-ml-xs">
+            +{{ addressesOf(cell.row).length - 1 }} more
+            <q-tooltip><div v-for="to in addressesOf(cell.row)" :key="to">{{ to }}</div></q-tooltip>
+          </span>
+        </q-td>
+      </template>
       <template #body-cell-status="cell">
         <q-td :props="cell">
           <q-badge :color="STATUS[cell.row.status]?.color || 'grey'">{{ STATUS[cell.row.status]?.label || cell.row.status }}</q-badge>
@@ -73,10 +83,10 @@
           <div class="row q-col-gutter-md q-mb-md">
             <div class="col-12 col-sm-6">
               <div class="text-caption text-grey-7">To</div>
-              <div class="text-weight-medium"><app-email :email="viewing.recipientEmail || ''" /></div>
+              <div v-for="to in addressesOf(viewing)" :key="to" class="text-weight-medium"><app-email :email="to" /></div>
             </div>
             <div class="col-12 col-sm-6">
-              <div class="text-caption text-grey-7">Sent on</div>
+              <div class="text-caption text-grey-7">{{ viewing.status === "Sent" ? "Sent on" : "Date" }}</div>
               <div class="text-weight-medium">{{ formatDateTime(viewing.sentOnUtc) }}</div>
             </div>
             <div class="col-12">
@@ -85,13 +95,13 @@
             </div>
             <div v-if="viewing.failureReason" class="col-12">
               <div class="text-caption text-grey-7">{{ viewing.status === "Skipped" ? "Why it was not sent" : "Why it failed" }}</div>
-              <div class="text-negative">{{ viewing.failureReason }}</div>
+              <div :class="viewing.status === 'Skipped' ? 'text-grey-8' : 'text-negative'">{{ viewing.failureReason }}</div>
             </div>
           </div>
           <q-inner-loading :showing="loadingBody" />
           <!-- Sandboxed: the email is shown as it was sent, and nothing in it can run or reach this page. -->
           <iframe v-if="body" class="email-body rounded-borders" sandbox="" :srcdoc="body" title="Email body" />
-          <div v-else-if="!loadingBody" class="text-grey-6">Nothing was written: the email was held back before it was composed.</div>
+          <div v-else-if="!loadingBody" class="text-grey-6">No text was kept for this email.</div>
         </q-card-section>
 
         <q-separator />
@@ -128,6 +138,9 @@ const STATUS = {
   Skipped: { label: "Not sent", color: "grey" }
 };
 const statusOptions = Object.entries(STATUS).map(([value, s]) => ({ label: s.label, value }));
+
+// The To line as its addresses; several are kept ';'-separated.
+const addressesOf = (row) => (row?.recipientEmail || "").split(";").map((a) => a.trim()).filter(Boolean);
 
 // Newest first, as the API orders it; the columns are not sortable.
 const columns = computed(() => [

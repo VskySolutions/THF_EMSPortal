@@ -17,7 +17,11 @@
         <q-item-section>
           <!-- Truncated rather than allowed to set the row's width: the Create-COP button beside it is
                fixed, so a long business name would otherwise push it off a narrow card. -->
-          <q-item-label class="ellipsis">{{ row.fullName }}</q-item-label>
+          <q-item-label class="ellipsis">
+            {{ row.fullName }}
+            <!-- A person off an individual's "Spouse & More Individuals": what they are to the client. -->
+            <span v-if="row.isIndividual && row.relation" class="text-caption text-grey-7">({{ relationTypeLabel(row.relation) }})</span>
+          </q-item-label>
           <q-item-label caption class="ellipsis">
             <app-email :email="row.emailAddress || ''" empty="no email" /> · {{ formatPhone(row.phoneNumber) || "no phone" }}
           </q-item-label>
@@ -44,8 +48,10 @@
 <script setup>
 import { formatPhone } from "utils/phoneNumber";
 import AppEmail from "components/common/AppEmail.vue";
-// The client's other businesses, and whether each has been turned into its own request yet.
+// The client's other businesses, or the other people on an individual's return, and whether each has been
+// turned into its own request yet.
 import { computed } from "vue";
+import { relationTypeLabel } from "modules/rems/useRemsIntakeForm";
 
 const props = defineProps({
   rows: { type: Array, default: () => [] },

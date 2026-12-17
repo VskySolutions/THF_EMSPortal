@@ -115,6 +115,21 @@ public interface IRemsRequestRepository
     /// </summary>
     Task<IReadOnlyDictionary<Guid, (int Conversation, int Emails)>> CountRowActivityAsync(
         IReadOnlyCollection<Guid> remsIds, bool withEmails, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Every active tenant's requests still out with the client whose form went out in the window and
+    /// whose second automatic reminder is still to be dealt with. Reads across tenants.
+    /// </summary>
+    Task<IReadOnlyList<RemsAutoReminderCandidate>> ListAutoReminderCandidatesAsync(
+        DateTime sentFromUtc, DateTime sentToUtc, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Marks an automatic reminder as dealt with (sent or skipped), only while the client still owes the form
+    /// and it was not dealt with already; false means do not send. Leaves Updated By / Updated On alone: nobody edited the request.
+    /// </summary>
+    Task<bool> TryClaimAutoReminderAsync(
+        Guid remsId, RemsAutoReminder reminder, DateTime nowUtc, CancellationToken cancellationToken = default);
+
+    /// <summary>The event a message went out on, a first send or a reminder, by its Message-ID.</summary>
     Task<RemsEmailEvent?> GetSentEventByProviderMessageIdUnscopedAsync(string providerMessageId, CancellationToken cancellationToken = default);
     Task<bool> EmailEventExistsAsync(Guid tenantId, string providerMessageId, RemsFormEmailEventType eventType, CancellationToken cancellationToken = default);
     /// <summary>Appends a provider-reported event; false when the same message already has one of that type.</summary>
@@ -144,6 +159,11 @@ public interface IRemsRequestRepository
     void UpdateTaxDueDate(RemsTaxDueDate dueDate);
     void RemoveTaxDueDate(RemsTaxDueDate dueDate);
 }
+
+/// <summary>A request the automatic reminder sweep looks at. <paramref name="LastManualReminderOnUtc"/> is the last one a person sent.</summary>
+public sealed record RemsAutoReminderCandidate(
+    Guid RemsId, Guid TenantId, string TimeZoneId, DateTime InviteSentOnUtc,
+    DateTime? FirstHandledOnUtc, DateTime? SecondHandledOnUtc, DateTime? LastManualReminderOnUtc);
 
 /// <summary>Approved requests by Maconomy job sync state: created, failed (lost attempts included), under way, and still to post.</summary>
 public sealed record RemsMaconomyJobSyncCounts(int Synced, int Failed, int Syncing, int Waiting);

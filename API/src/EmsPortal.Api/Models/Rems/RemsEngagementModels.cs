@@ -101,21 +101,29 @@ public sealed record RemsEngagementWorkspace(
     // The industry group the client's intake was built around. It lives on the form record rather than the
     // engagement, but the setup section shows and edits it, so it travels with the workspace.
     string? EntityType,
-    // Other businesses the client named at intake. Each is a prompt for its own request; a row carrying a
+    // Other businesses, or for an individual the other people, the client named at intake. Each is a prompt for its own request; a row carrying a
     // CreatedRemsId has already produced one.
     IReadOnlyList<RemsAdditionalEntityView> AdditionalEntities,
     // The tenant's department → director map, so the setup form can show the director a department will
     // get the moment it is picked rather than only after the save round-trip.
     IReadOnlyList<RemsDepartmentDirectorView> DepartmentDirectors);
 
-/// <summary>Another business the client named at intake, and the request it has produced (if any).</summary>
+/// <summary>
+/// Another business the client named at intake, or a person from an individual's "Spouse &amp; More
+/// Individuals", and the request it has produced (if any). A person carries their name in parts.
+/// </summary>
 public sealed record RemsAdditionalEntityView(
     Guid Id,
     string FullName,
     string? EmailAddress,
     string? PhoneNumber,
     Guid? CreatedRemsId,
-    string? CreatedRemsNumber);
+    string? CreatedRemsNumber,
+    bool IsIndividual = false,
+    string? FirstName = null,
+    string? LastName = null,
+    string? Suffix = null,
+    string? Relation = null);
 
 /// <summary>The editable client record.</summary>
 public sealed record RemsClientView(

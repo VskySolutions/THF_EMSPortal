@@ -141,8 +141,7 @@ public sealed class RemsRelatedEntitiesController : ControllerBase
             var declared = related.TryGetValue(i.RemsId, out var d)
                 ? d
                 : (IReadOnlyList<RemsRelatedClientItem>)Array.Empty<RemsRelatedClientItem>();
-            var (parent, children) = MapRelated(
-                i.RemsNumber, i.ClientName, i.ClientNameSuffix, declared, createdNumbers);
+            var (parent, children) = MapRelated(i.ClientName, i.ClientNameSuffix, declared, createdNumbers);
             return new RemsRelatedEntityRow(
                 i.RemsId, i.RemsNumber, i.ClientName, i.ClientNameSuffix,
                 i.ClientEmail, i.EntityType, i.RequestStatus,
@@ -278,7 +277,6 @@ public sealed class RemsRelatedEntitiesController : ControllerBase
     /// and the rows under it.
     /// </summary>
     private static (RemsRelatedParentView Parent, List<RemsRelatedClientView> Children) MapRelated(
-        string remsNumber,
         string clientName,
         string? clientSuffix,
         IReadOnlyList<RemsRelatedClientItem> declared,
@@ -295,7 +293,6 @@ public sealed class RemsRelatedEntitiesController : ControllerBase
                 : new RemsRelatedJointFilerView(jointFiler.Name, jointFiler.Suffix, jointFiler.Relation));
 
         var children = new List<RemsRelatedClientView>();
-        var ordinal = 0;
         foreach (var row in declared)
         {
             if (ReferenceEquals(row, jointFiler))
@@ -303,7 +300,6 @@ public sealed class RemsRelatedEntitiesController : ControllerBase
                 continue;
             }
 
-            ordinal++;
             children.Add(new RemsRelatedClientView(
                 row.Kind == RemsRelatedClientKind.Individual ? KindIndividual : KindEntity,
                 row.Id,
@@ -313,27 +309,17 @@ public sealed class RemsRelatedEntitiesController : ControllerBase
                 row.Email,
                 row.PhoneNumber,
                 row.Status,
-                Reference(remsNumber, ordinal, row, createdNumbers),
+                CreatedNumber(row, createdNumbers),
                 row.CreatedRemsId));
         }
 
         return (parent, children);
     }
 
-    /// <summary>What this related client is referred to by.</summary>
-    private static string? Reference(
-        string remsNumber,
-        int ordinal,
-        RemsRelatedClientItem row,
-        IReadOnlyDictionary<Guid, string> createdNumbers)
-    {
-        if (row.CreatedRemsId is { } created && createdNumbers.TryGetValue(created, out var number))
-        {
-            return number;
-        }
-
-        return RemsRelatedEntityStatuses.IsUnderway(row.Status) ? $"{remsNumber}-C{ordinal}" : null;
-    }
+    /// <summary>The number of the request raised from this related client, when there is one.</summary>
+    private static string? CreatedNumber(
+        RemsRelatedClientItem row, IReadOnlyDictionary<Guid, string> createdNumbers) =>
+        row.CreatedRemsId is { } created && createdNumbers.TryGetValue(created, out var number) ? number : null;
 
     /// <summary>One row as the list would draw it, re-read after a write.</summary>
     private async Task<RemsRelatedClientView?> BuildRelatedClientAsync(
@@ -354,10 +340,8 @@ public sealed class RemsRelatedEntitiesController : ControllerBase
                 .ToList(),
             cancellationToken);
 
-        // The parent header is discarded here — only one CHILD is being rebuilt, and all that needs from the
-        // parent is its REMS number for the reference.
-        var (_, children) = MapRelated(
-            rems.RemsNumber, string.Empty, null, declared, createdNumbers);
+        // The parent header is discarded here: only one CHILD is being rebuilt.
+        var (_, children) = MapRelated(string.Empty, null, declared, createdNumbers);
         return children.FirstOrDefault(c => c.Id == rowId);
     }
 }

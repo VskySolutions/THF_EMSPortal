@@ -29,12 +29,14 @@
         <!-- Every action on the request lives here as a labelled button: outlined for the reads and secondary
              moves, filled for the one move the stage is about. -->
         <div class="rf-head">
-          <!-- The read-only page offers Conversation, Copy and Back and nothing else: every move on the request
-               is made from the form, which the lists open as Edit or Manage. -->
+          <!-- The read-only page offers Conversation, Copy, the way into the form and Back: every move on the
+               request is made from the form, which opens as Edit or Manage here as it does from the lists. -->
           <q-btn
             v-if="request" outline no-caps color="primary" icon="o_forum" label="Conversation"
             @click="conversationOpen = true"
-          />
+          >
+            <row-count-badge :count="conversationCount(remsId)" />
+          </q-btn>
           <template v-if="isEditing">
             <!-- The reads: the whole request on one page, what the client was sent, what has happened to the
                  request, and the client's own form link. -->
@@ -70,6 +72,10 @@
               A new draft for the same client with this engagement setup carried over; its tax card starts blank
             </q-tooltip>
           </q-btn>
+          <q-btn
+            v-if="canOpenForm" unelevated no-caps color="primary"
+            :icon="workAction.icon" :label="workAction.label" :to="editRoute"
+          />
           <template v-if="isEditing">
             <!-- The moves. Each one hands the request on, and no stage offers more than two of them. -->
             <!-- Claiming the request. -->
@@ -521,7 +527,7 @@ import { usePermissions, Permissions } from "composables/usePermissions";
 import {
   useRemsMeta, useRemsOptionSets, useRemsEngagementOptionSets, useRemsEntityTypes, REMS_SEAT_ROLES,
   isCasDepartment, isAssuranceDepartment, isGcsDepartment, isTaxDepartment, requiresClientAcceptanceForm,
-  isIndividualEntityType
+  isIndividualEntityType, REMS_ENTITY_TYPE_INDIVIDUAL, REMS_TYPE_BRAND_NEW_CLIENT
 } from "modules/rems/useRemsMeta";
 import { useAutoSave } from "modules/rems/useAutoSave";
 import { REMS_STATUS, REMS_REWORK_STATUSES, remsListOf } from "modules/rems/remsStatus";
@@ -545,6 +551,8 @@ import SendEmsDialog from "modules/rems/components/SendEmsDialog.vue";
 import SubmittedFormPanel from "modules/rems/components/SubmittedFormPanel.vue";
 import EditSubmittedFormDialog from "modules/rems/components/EditSubmittedFormDialog.vue";
 import ConversationDialog from "modules/rems/components/ConversationDialog.vue";
+import RowCountBadge from "modules/rems/components/RowCountBadge.vue";
+import { useRemsRowCounts } from "modules/rems/useRemsRowCounts";
 import EmailLogDialog from "modules/rems/components/EmailLogDialog.vue";
 import ActivityDialog from "modules/rems/components/ActivityDialog.vue";
 
@@ -555,7 +563,7 @@ const { phonesValid } = usePhoneFields();
 const { confirm } = useConfirm();
 const { has } = usePermissions();
 const auth = useAuthStore();
-const { emsFormActivity, requestStatusOption, approverRoleLabel, seesAllRequests } = useRemsMeta();
+const { emsFormActivity, requestStatusOption, approverRoleLabel, seesAllRequests, workActionFor } = useRemsMeta();
 const { typeOptions, load: loadTypes } = useRemsOptionSets();
 const { entityTypeOptions, load: loadEntityTypes } = useRemsEntityTypes();
 const {
@@ -610,6 +618,10 @@ const marketingTab = keepInstance(marketingRef);
 const commissionTab = keepInstance(commissionRef);
 
 const conversationOpen = ref(false);
+// How many messages there are, on the button as on the lists; read again when the dialog closes.
+const { sync: syncCounts, conversationCount } = useRemsRowCounts();
+watch(remsId, (id) => { if (id) syncCounts([id]); }, { immediate: true });
+watch(conversationOpen, (open) => { if (!open && remsId.value) syncCounts(); });
 const emailLogOpen = ref(false);
 const activityOpen = ref(false);
 const editFormOpen = ref(false);
@@ -1619,7 +1631,7 @@ const resetPage = () => {
 };
 
 // ---- A follow-up request ----
-// Create COP on one of a client's other businesses opens this page as a new request, naming the request
+// Create COP on one of a client's other businesses or people opens this page as a new request, naming the request
 // and row it came from. The link is made on Save and Continue, so backing out leaves the row outstanding.
 const followUp = computed(() => (isNew.value && route.query.from && route.query.entity
   ? { from: String(route.query.from), entity: String(route.query.entity) }
@@ -1642,9 +1654,19 @@ const seedFollowUp = async () => {
     return;
   }
   clientForm.type = origin?.type || "";
-  // These rows are the client's other BUSINESSES, so the name is the legal name, whole.
   clientForm.clientName = row.fullName || "";
-  clientForm.clientCorporateName = row.fullName || "";
+  if (row.isIndividual) {
+    // A person off "Spouse & More Individuals": the name in parts, and an individual by definition.
+    clientForm.clientFirstName = row.firstName || "";
+    clientForm.clientLastName = row.lastName || "";
+    clientForm.clientNameSuffix = row.suffix || "";
+    setupForm.entityType = REMS_ENTITY_TYPE_INDIVIDUAL;
+    // New to THF, so Brand New whatever the parent request was; the server keeps it the same way.
+    clientForm.type = REMS_TYPE_BRAND_NEW_CLIENT;
+  } else {
+    // A business: the name is the legal name, whole.
+    clientForm.clientCorporateName = row.fullName || "";
+  }
   clientForm.customerEmail = row.emailAddress || "";
   clientForm.customerMobileNumber = row.phoneNumber || "";
 };
@@ -1778,6 +1800,12 @@ watch(tab, async (name) => {
 // The read-only page, from the form's header. Leaving commits the debounce (onBeforeRouteLeave), so this
 // is a plain link.
 const viewRoute = computed(() => ({ name: ROUTE_VIEW, params: { id: remsId.value } }));
+
+// And the way into the form from the read-only page: offered where a list would offer it, and only when
+// the form has something for this reader, so it never opens just to send them back.
+const editRoute = computed(() => ({ name: ROUTE_EDIT, params: { id: remsId.value } }));
+const workAction = computed(() => workActionFor(status.value));
+const canOpenForm = computed(() => !isEditing.value && !!request.value?.actions?.canEdit && canManage.value);
 
 // ---- The one save: filing the draft ----
 // A request has to exist before anything else can be written against it, so the client section is saved by hand.

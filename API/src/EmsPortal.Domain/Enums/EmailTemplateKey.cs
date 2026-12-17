@@ -70,4 +70,19 @@ public enum EmailTemplateKey
     /// the developer addresses named on the tenant, never to its users. On the email allowlist.
     /// </summary>
     MaconomyOptionListsSynced = 19,
+
+    /// <summary>
+    /// The last approver approved a COP request. ONE email, with every approver on the request, its
+    /// Engagement Executive and its Billing Manager together in To. On the email allowlist.
+    /// </summary>
+    RemsRequestApproved = 20,
+
+    /// <summary>
+    /// The automatic reminder to a client whose COP form is still out on the third day after it was sent.
+    /// Sent by the hourly sweep, never by hand. On the email allowlist.
+    /// </summary>
+    RemsFormFirstAutoReminder = 21,
+
+    /// <summary>As <see cref="RemsFormFirstAutoReminder"/>, on the fifth day: the second and last one.</summary>
+    RemsFormSecondAutoReminder = 22,
 }

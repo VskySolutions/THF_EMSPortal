@@ -47,8 +47,7 @@
 
       <q-space />
 
-      <!-- What this related client is referred to by — the request it produced, or the derived
-           REMS-1042-C1. -->
+      <!-- The request this related client produced, once there is one. -->
       <router-link
         v-if="row.reference && row.createdRemsId"
         class="rcc__ref rcc__ref--link"
@@ -57,7 +56,14 @@
         {{ row.reference }}
         <q-tooltip>Open the request raised for {{ row.name }}</q-tooltip>
       </router-link>
-      <span v-else-if="row.reference" class="rcc__ref">{{ row.reference }}</span>
+      <!-- Not started yet: raise their own COP from here, the same follow-up the request form offers. -->
+      <q-btn
+        v-else-if="canCreate && isNotInitiated(row)"
+        unelevated dense no-caps size="sm" color="primary" icon="o_add" label="Create COP"
+        class="rcc__create" @click.stop="$emit('create-cop', row)"
+      >
+        <q-tooltip>Start a COP for {{ row.name }}</q-tooltip>
+      </q-btn>
 
       <related-status-select
         :model-value="row.status"
@@ -102,10 +108,15 @@ const props = defineProps({
   statusOptions: { type: Array, default: () => [] },
   statusOption: { type: Function, required: true },
   // "kind:id" of the row currently saving, or "" — the page owns the save and says which row it is on.
-  savingKey: { type: String, default: "" }
+  savingKey: { type: String, default: "" },
+  // The reader may raise a request (rems.requests.create); without it no Create COP is offered.
+  canCreate: { type: Boolean, default: false }
 });
 
-defineEmits(["set-status"]);
+defineEmits(["set-status", "create-cop"]);
+
+// Only a row nobody has started: no request raised from it and the hand-set status still at its default.
+const isNotInitiated = (row) => !row.createdRemsId && (!row.status || row.status === "not_initiated");
 
 const isIndividual = computed(() => isIndividualEntityType(props.entityType));
 
@@ -223,6 +234,10 @@ const contactHint = (row) => [row.email, formatPhone(row.phoneNumber)].filter(Bo
 }
 .rcc__ref--link:hover {
   background: rgba(31, 100, 120, 0.14);
+}
+.rcc__create {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 .rcc__empty {
   display: flex;

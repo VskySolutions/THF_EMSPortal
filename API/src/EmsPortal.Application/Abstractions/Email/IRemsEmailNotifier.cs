@@ -24,6 +24,9 @@ public interface IRemsEmailNotifier
 
     /// <summary>Queues the "we have received your form" confirmation to the client who submitted it.</summary>
     void SendFormReceived(Guid tenantId, string toEmail, RemsFormReceivedEmail model);
+
+    /// <summary>Queues ONE "request approved" email with all of <paramref name="toEmails"/> together in To.</summary>
+    void SendRequestApproved(Guid tenantId, IReadOnlyCollection<string> toEmails, RemsRequestApprovedEmail model);
 }
 
 /// <summary>Placeholder values for <see cref="EmailTemplateKey.RemsFormLink"/>.</summary>
@@ -34,3 +37,6 @@ public sealed record RemsFormSubmittedEmail(string ClientName, string RemsNumber
 
 /// <summary>Placeholder values for <see cref="EmailTemplateKey.RemsFormReceived"/>.</summary>
 public sealed record RemsFormReceivedEmail(string ClientName, string RemsNumber);
+
+/// <summary>Placeholder values for <see cref="EmailTemplateKey.RemsRequestApproved"/>.</summary>
+public sealed record RemsRequestApprovedEmail(string ClientName, string RemsNumber, string RequestLink, string ApprovedOn);

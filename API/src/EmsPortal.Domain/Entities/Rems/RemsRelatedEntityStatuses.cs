@@ -43,13 +43,4 @@ public static class RemsRelatedEntityStatuses
 
     /// <summary>Their engagement is approved — the end of the road for this row.</summary>
     public const string Approved = "approved";
-
-    /// <summary>
-    /// Whether a row has been taken past <see cref="NotInitiated"/>. The list draws a row's reference
-    /// (<c>REMS-1042-C1</c>) only for these: before anything is raised there is nothing for the reference
-    /// to point at, and printing one anyway invites somebody to go looking for a request that does not
-    /// exist.
-    /// </summary>
-    public static bool IsUnderway(string? status)
-        => !string.IsNullOrWhiteSpace(status) && status != NotInitiated;
 }
