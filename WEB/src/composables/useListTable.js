@@ -26,16 +26,19 @@ export function useListTable ({
   const filterOpen = ref(false);
   const selected = ref([]);
 
-  const savedSortBy = prefs?.get("sortBy", undefined);
-  const savedDescending = prefs?.get("descending", undefined);
+  // What the list opens on: what this reader saved for the page, else its defaults.
+  const opening = () => {
+    const savedSortBy = prefs?.get("sortBy", undefined);
+    const savedDescending = prefs?.get("descending", undefined);
+    return {
+      page: 1,
+      rowsPerPage: prefs?.get("pageSize", defaultPageSize) ?? defaultPageSize,
+      sortBy: savedSortBy === undefined ? defaultSortBy : savedSortBy,
+      descending: savedDescending === undefined ? defaultDescending : savedDescending
+    };
+  };
 
-  const pagination = ref({
-    page: 1,
-    rowsPerPage: prefs?.get("pageSize", defaultPageSize) ?? defaultPageSize,
-    sortBy: savedSortBy === undefined ? defaultSortBy : savedSortBy,
-    descending: savedDescending === undefined ? defaultDescending : savedDescending,
-    rowsNumber: 0
-  });
+  const pagination = ref({ ...opening(), rowsNumber: 0 });
 
   const load = async () => {
     loading.value = true;
@@ -53,7 +56,14 @@ export function useListTable ({
 
   // AppDataTable emits "request" for a page, a page-size or a SORT change — every one of which is a
   // different question to ask the server.
-  const onRequest = (pag) => {
+  const onRequest = (pag, { reset = false } = {}) => {
+    // The table's "Reset to default": the list as it opens with nothing saved.
+    if (reset) {
+      prefs?.remove("pageSize", "sortBy", "descending");
+      pagination.value = { ...pagination.value, ...opening() };
+      load();
+      return;
+    }
     const previous = pagination.value;
     const next = { ...previous, ...pag };
     // A new sort is a new list, not a new page of the old one: the row that was 40th may now be 1st, and

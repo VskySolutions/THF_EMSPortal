@@ -18,7 +18,7 @@
     :class="['app-data-table', { 'with-selection': selectable, 'with-actions': hasActions }]"
     @request="onRequest"
   >
-    <!-- Top bar: title, custom actions, column menu, refresh -->
+    <!-- Top bar: title, custom actions, column menu, reset to default, refresh -->
     <template #top>
       <div class="row full-width items-center q-gutter-sm">
         <div v-if="title" class="text-subtitle1 text-weight-medium">{{ title }}</div>
@@ -54,6 +54,10 @@
               </q-item>
             </q-list>
           </q-menu>
+        </q-btn>
+
+        <q-btn flat round dense icon="o_restart_alt" @click="resetToDefault">
+          <q-tooltip>Reset to default</q-tooltip>
         </q-btn>
 
         <q-btn flat round dense icon="o_refresh" :loading="loading" @click="$emit('refresh')">
@@ -116,8 +120,10 @@
 </template>
 
 <script setup>
-import { computed, ref, watch, useSlots, toRef, onMounted, onBeforeUnmount } from "vue";
+import { computed, ref, watch, useSlots, toRef, nextTick, onMounted, onBeforeUnmount } from "vue";
 import { usePreferences } from "composables/usePreferences";
+import { useNotify } from "composables/useNotify";
+import { useConfirm } from "composables/useConfirm";
 import AppEmail from "components/common/AppEmail.vue";
 import AppUserCardTooltip from "components/common/AppUserCardTooltip.vue";
 import useColumnResize from "composables/dataTable/useColumnResize.js";
@@ -148,6 +154,8 @@ const emit = defineEmits(["request", "refresh", "update:pagination", "update:sel
 
 const rowsPerPageOptions = [10, 20, 50, 100];
 const prefs = props.pageKey ? usePreferences(props.pageKey) : null;
+const notify = useNotify();
+const { confirm } = useConfirm();
 
 // The page owns page, size AND sort — useListTable holds them, sends them to the server and remembers
 // them. A total is what tells QTable the rows are one server page; a client-sorted list leaves it out,
@@ -303,7 +311,7 @@ const resetColumns = () => {
 // ---- Column resizing (persisted) ----
 const columnsRef = toRef(props, "columns");
 const resizeWidths = ref(prefs?.get("columnWidths", {}) ?? {});
-const { startResize, isResizeClick } = useColumnResize({
+const { startResize, isResizeClick, resetColumnsWidth } = useColumnResize({
   columns: columnsRef,
   resizeWidths,
   saveResizableWidthState: (widths) => prefs?.set("columnWidths", widths)
@@ -320,6 +328,39 @@ const swallowResizeClick = (e) => {
 };
 onMounted(() => tableRef.value?.$el?.addEventListener("click", swallowResizeClick, true));
 onBeforeUnmount(() => tableRef.value?.$el?.removeEventListener("click", swallowResizeClick, true));
+
+// ---- Reset to default ----
+// Columns, widths, sort and page size as the list ships them. What was saved is removed rather than
+// rewritten, so a later change to the defaults reaches this reader too. Asked first: a layout somebody
+// arranged is gone in one click otherwise.
+const resetToDefault = async () => {
+  const ok = await confirm({
+    title: "Reset to default",
+    message: "Are you sure you want to reset this list to its default settings? The columns shown, their order " +
+      "and widths, the sort order and the page size will all go back to the defaults. Filters and search are not changed.",
+    confirmLabel: "Reset"
+  });
+  if (!ok) return;
+  resetColumns();
+  resetColumnsWidth();
+  const defaults = {
+    rowsPerPage: 20,
+    sortBy: props.defaultSortBy,
+    descending: props.defaultDescending,
+    ...(props.clientSort ? props.pagination : null),
+    page: 1
+  };
+  if (props.clientSort) {
+    innerPagination.value = { ...innerPagination.value, ...defaults };
+  } else {
+    // A server list's sort and size belong to the page, which goes back to what it opens on (useListTable does).
+    emit("request", { ...innerPagination.value, ...defaults }, { reset: true });
+  }
+  // After the watchers above have written their copies.
+  await nextTick();
+  prefs?.remove("visibleColumns", "columnOrder", "columnWidths", "pageSize");
+  notify.success("Columns, sorting and page size reset to default.");
+};
 
 const columnStyle = (name) => {
   const w = resizeWidths.value?.[name];

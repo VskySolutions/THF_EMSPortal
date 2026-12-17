@@ -29,9 +29,9 @@ export function usePreferences (pageKey) {
     writeAll({ ...all(), ...partial });
   };
 
-  const remove = (key) => {
+  const remove = (...keys) => {
     const prefs = all();
-    delete prefs[key];
+    keys.forEach((key) => { delete prefs[key]; });
     writeAll(prefs);
   };
 
