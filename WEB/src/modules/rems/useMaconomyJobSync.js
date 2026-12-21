@@ -29,7 +29,7 @@ export function useMaconomyJobSync ({
     ["Template job", p.templateJobNumber],
     ["Job type (specification 2)", p.jobTypeValue],
     // The people go as the Maconomy Number on their user record; one without a number is left out.
-    ["Project manager (Engagement Executive)", p.projectManagerNumber],
+    ["Project manager and Purpose (Engagement Executive)", p.projectManagerNumber],
     ["Account manager (CSE)", p.accountManagerNumber],
     ["Employee 6 (Billing Manager)", p.billingManagerNumber],
     ["Commission (Employee 8–10, Amount 1–3)", (p.commission || []).join("; ")],

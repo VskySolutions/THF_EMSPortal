@@ -189,7 +189,7 @@
             customer, with the number left to Maconomy's series and written back onto the client. Starting it
             posts nothing by itself: requests approved while it was off, and attempts that failed, are listed
             below for syncing by hand. While it is on, an approved request's attachments are uploaded to its
-            client's customer in Maconomy; the Job tab's table shows how each request's files stand.
+            client's customer in Maconomy; the Job tab's table lists the requests with files still to go.
           </p>
           <div v-if="sync.changedOnUtc" class="text-caption text-grey-7 q-mb-md">
             {{ sync.enabled ? "Started" : "Stopped" }} {{ fmt.formatDateTime(sync.changedOnUtc) }}{{ sync.changedByName ? ` by ${sync.changedByName}` : "" }}.
@@ -354,8 +354,8 @@
           </div>
 
           <app-data-table
-            page-key="maconomy-job-sync" row-key="remsId" title="Approved requests"
-            :rows="jobRows" :columns="jobColumns" :loading="jobLoading"
+            page-key="maconomy-job-sync" row-key="remsId" title="Pending requests"
+            :rows="pendingJobRows" :columns="jobColumns" :loading="jobLoading"
             default-sort-by="remsNumber" client-sort @refresh="loadJob"
           >
             <template #body-cell-remsNumber="cell">
@@ -425,8 +425,8 @@
             </template>
             <template #no-data>
               <div class="full-width column flex-center q-pa-lg text-grey-6">
-                <q-icon name="o_work" size="32px" class="q-mb-sm" />
-                No request has been approved yet.
+                <q-icon name="o_cloud_done" size="32px" class="q-mb-sm" />
+                Nothing is pending: every approved request has its job and its documents in Maconomy.
               </div>
             </template>
           </app-data-table>
@@ -837,6 +837,8 @@ const { syncingJobRems, syncJobNow } = useMaconomyJobSync({ run: (remsId, templa
 // ---- The documents ----
 // A file still to go: not uploaded, or failed. The action is offered only while there is one.
 const documentsOutstanding = (row) => !!row.documents && row.documents.uploaded < row.documents.total;
+// The table is a to-do list: a request leaves it once its job and all its files are in Maconomy.
+const pendingJobRows = computed(() => jobRows.value.filter((r) => r.sync?.status !== "synced" || documentsOutstanding(r)));
 // The request whose files are being uploaded right now, so only its button spins.
 const uploadingRems = ref(null);
 

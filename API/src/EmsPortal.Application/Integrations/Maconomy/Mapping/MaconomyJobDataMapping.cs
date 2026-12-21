@@ -20,6 +20,8 @@ public static class MaconomyJobDataMapping
     public const string CustomerField = "customernumber";
     public const string TemplateField = "templatejobnumber";
     public const string ProjectManagerField = "projectmanagernumber";
+    // The Purpose dimension, given the Engagement Executive's number too (user, 21 Dec 2026).
+    public const string PurposeField = "purposename";
     public const string LocationField = "locationname";
     public const string PurchaseOrderField = "text3";
     // The job type popup, as its "…name" field — the form the customer card's specification popups took.
@@ -59,7 +61,7 @@ public static class MaconomyJobDataMapping
     /// <summary>The card fields the write names. The number is read back, never sent: Maconomy's series assigns it.</summary>
     public static readonly string[] Fields =
     {
-        NumberField, NameField, CustomerField, TemplateField, ProjectManagerField, LocationField, PurchaseOrderField, JobTypeField,
+        NumberField, NameField, CustomerField, TemplateField, ProjectManagerField, PurposeField, LocationField, PurchaseOrderField, JobTypeField,
         PurchaseOrderStartField, PurchaseOrderEndField, MarketingMethodsField, FiscalMonthField, FiscalYearField,
         AccountManagerField, BillingManagerField,
         CommissionEmployeeFields[0], CommissionEmployeeFields[1], CommissionEmployeeFields[2],
@@ -87,6 +89,7 @@ public static class MaconomyJobDataMapping
         };
         // A person without a Maconomy Number is left out (user, 13 Nov 2026).
         Put(values, ProjectManagerField, request.EngagementExecutive?.MaconomyNumber);
+        Put(values, PurposeField, request.EngagementExecutive?.MaconomyNumber);
         Put(values, AccountManagerField, request.Client?.CSE?.MaconomyNumber);
         Put(values, BillingManagerField, request.BillingManager?.MaconomyNumber);
         var recipients = CommissionRecipientsOf(request);
@@ -327,6 +330,7 @@ public static class MaconomyJobDataMapping
             "The value's label, as Maconomy's job type list names it, or its Maconomy number where one is set under Option Sets → REMS Job Type. The job name takes the value (the abbreviation), not the label."),
         new MaconomyFieldMapping(Setup, "Job Description", NameField, "Job Name", "The last part of the job name. Left off when blank."),
         new MaconomyFieldMapping(Setup, "Engagement Executive", ProjectManagerField, "Project Manager No.", PersonRule),
+        new MaconomyFieldMapping(Setup, "Engagement Executive", PurposeField, "Purpose", "The same number as Project Manager No. Left out when they have none."),
         new MaconomyFieldMapping(Setup, "Billing Manager", BillingManagerField, "Employee 6", PersonRule),
         new MaconomyFieldMapping(Setup, "First-Year Fee Estimate", MaconomyJobBudgetDataMapping.PriceField, "Budget · FEE line · Billing Price",
             "After the job is created: the job's budget line of type Outlay on task FEE gets quantity 1 and the estimate as its billing price. The line comes from the template job; where the template gave none the line is added. Left alone when the estimate is blank."),

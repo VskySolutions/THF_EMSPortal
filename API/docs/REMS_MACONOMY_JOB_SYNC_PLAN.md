@@ -581,7 +581,7 @@ in Popup 1 (section 14) and "a Service Line without a number blocks the sync" (s
 
 | From | Job card field | Rule |
 |---|---|---|
-| Engagement Executive | `projectmanagernumber` | The Maconomy Number on the user record; left out without one |
+| Engagement Executive | `projectmanagernumber` and, since 21 Dec 2026, `purposename` | The Maconomy Number on the user record; left out without one |
 | CSE | `accountmanagernumber` | Same |
 | Billing Manager | `employeenumber6` | Same |
 | Commission recipients 1–3 | `employeenumber8`, `9`, `10` | In the order added; same |
