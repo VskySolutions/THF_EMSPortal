@@ -163,14 +163,15 @@ public static class DefaultEmailTemplates
         new Definition(
             EmailTemplateKey.RemsFormFirstAutoReminder,
             "COP Form Automatic Reminder 1 (Day 3)",
-            "Sent automatically to the client on the third day after their COP form link went out, if they have not submitted it.",
-            "Friendly Reminder | Your THF Client Set-up Form",
+            "Encourages completion. Sent automatically to the client on the third day after their COP form link went out, if they have not submitted it.",
+            "A Quick Reminder | Your THF Client Set-up",
             """
             <p>Hello {{ClientName}},</p>
-            <p>We're looking forward to working with you! This is a friendly reminder that your THF Client Set-Up Form is ready for you to complete.</p>
-            <p>It takes just 5&ndash;10 minutes and gives us the information we need to establish your client account. Please complete it by <strong>{{DueDate}}</strong>.</p>
+            <p>We're looking forward to working with you! As a reminder, your THF Client Set-Up Form is still awaiting completion.</p>
+            <p>The form takes just 5&ndash;10 minutes and provides the information we need to establish your account.</p>
+            <p>Please complete it within five business days of your original invitation.</p>
             <p><a href="{{FormLink}}" style="display:inline-block;padding:10px 20px;background-color:#1f4e79;color:#ffffff;text-decoration:none;font-weight:bold;border-radius:4px;">COMPLETE CLIENT SET-UP FORM</a></p>
-            <p>If you have any questions, please contact your THF representative.</p>
+            <p>If you have any questions or need assistance, please contact your THF representative.</p>
             <p>Thank you!</p>
             """,
             new[] { "ClientName", "RemsNumber", "FormLink", "DueDate", "TenantName" }),
@@ -178,15 +179,32 @@ public static class DefaultEmailTemplates
         new Definition(
             EmailTemplateKey.RemsFormSecondAutoReminder,
             "COP Form Automatic Reminder 2 (Day 5)",
-            "Sent automatically to the client on the fifth day after their COP form link went out, if they still have not submitted it.",
-            "Due Soon | Please Complete Your THF Client Set-up Form",
+            "Reinforces the deadline and its importance. Sent automatically to the client on the fifth day after their COP form link went out, if they still have not submitted it.",
+            "Action Requested | Complete Your THF Client Set-up",
             """
             <p>Hello {{ClientName}},</p>
-            <p>We have not yet received your THF Client Set-Up Form, which is due by <strong>{{DueDate}}</strong>.</p>
-            <p>We cannot finish setting up your client account until the form is submitted. It takes just 5&ndash;10 minutes.</p>
+            <p>We're following up because we have not yet received your completed THF Client Set-Up Form.</p>
+            <p>Completing this step allows our team to finalize your client profile and prepare for the services we'll be providing. Please take a few minutes to complete your form today.</p>
             <p><a href="{{FormLink}}" style="display:inline-block;padding:10px 20px;background-color:#1f4e79;color:#ffffff;text-decoration:none;font-weight:bold;border-radius:4px;">COMPLETE CLIENT SET-UP FORM</a></p>
-            <p>If something is holding you up, or you need more time, please contact your THF representative and we will be glad to help.</p>
-            <p>Thank you!</p>
+            <p>The process takes approximately 5&ndash;10 minutes.</p>
+            <p>If you have questions or are having difficulty completing the form, please contact your THF representative so we can assist.</p>
+            <p>Thank you for your attention to this important step.</p>
+            """,
+            new[] { "ClientName", "RemsNumber", "FormLink", "DueDate", "TenantName" }),
+
+        new Definition(
+            EmailTemplateKey.RemsFormThirdAutoReminder,
+            "COP Form Automatic Reminder 3 (Day 7)",
+            "Final automated request for completion. Sent automatically to the client on the seventh day after their COP form link went out, if they still have not submitted it.",
+            "Your THF Client Set-up is Still Pending",
+            """
+            <p>Hello {{ClientName}},</p>
+            <p>Our records indicate that your THF Client Set-Up Form has not yet been submitted.</p>
+            <p>We'd appreciate your assistance in completing this step, so that we can establish your client account and move forward with the onboarding process.</p>
+            <p><a href="{{FormLink}}" style="display:inline-block;padding:10px 20px;background-color:#1f4e79;color:#ffffff;text-decoration:none;font-weight:bold;border-radius:4px;">COMPLETE CLIENT SET-UP FORM</a></p>
+            <p>The form takes approximately 5&ndash;10 minutes.</p>
+            <p>If there's anything preventing you from completing it, please reach out to your THF representative. We're happy to help.</p>
+            <p>Thank you,</p>
             """,
             new[] { "ClientName", "RemsNumber", "FormLink", "DueDate", "TenantName" }),
 

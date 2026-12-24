@@ -83,6 +83,9 @@ public enum EmailTemplateKey
     /// </summary>
     RemsFormFirstAutoReminder = 21,
 
-    /// <summary>As <see cref="RemsFormFirstAutoReminder"/>, on the fifth day: the second and last one.</summary>
+    /// <summary>As <see cref="RemsFormFirstAutoReminder"/>, on the fifth day.</summary>
     RemsFormSecondAutoReminder = 22,
+
+    /// <summary>As <see cref="RemsFormFirstAutoReminder"/>, on the seventh day: the last one.</summary>
+    RemsFormThirdAutoReminder = 23,
 }

@@ -117,7 +117,7 @@ public interface IRemsRequestRepository
         IReadOnlyCollection<Guid> remsIds, bool withEmails, CancellationToken cancellationToken = default);
     /// <summary>
     /// Every active tenant's requests still out with the client whose form went out in the window and
-    /// whose second automatic reminder is still to be dealt with. Reads across tenants.
+    /// whose last (third) automatic reminder is still to be dealt with. Reads across tenants.
     /// </summary>
     Task<IReadOnlyList<RemsAutoReminderCandidate>> ListAutoReminderCandidatesAsync(
         DateTime sentFromUtc, DateTime sentToUtc, CancellationToken cancellationToken = default);
@@ -163,7 +163,7 @@ public interface IRemsRequestRepository
 /// <summary>A request the automatic reminder sweep looks at. <paramref name="LastManualReminderOnUtc"/> is the last one a person sent.</summary>
 public sealed record RemsAutoReminderCandidate(
     Guid RemsId, Guid TenantId, string TimeZoneId, DateTime InviteSentOnUtc,
-    DateTime? FirstHandledOnUtc, DateTime? SecondHandledOnUtc, DateTime? LastManualReminderOnUtc);
+    DateTime? FirstHandledOnUtc, DateTime? SecondHandledOnUtc, DateTime? ThirdHandledOnUtc, DateTime? LastManualReminderOnUtc);
 
 /// <summary>Approved requests by Maconomy job sync state: created, failed (lost attempts included), under way, and still to post.</summary>
 public sealed record RemsMaconomyJobSyncCounts(int Synced, int Failed, int Syncing, int Waiting);

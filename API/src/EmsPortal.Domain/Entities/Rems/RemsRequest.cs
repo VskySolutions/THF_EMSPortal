@@ -32,6 +32,7 @@ public class RemsRequest : AuditableEntity
     /// <summary>When the reminder was sent, or skipped because the tenant's emails were off. Either way it is not looked at again.</summary>
     public DateTime? FirstAutoReminderHandledOnUtc { get; set; }
     public DateTime? SecondAutoReminderHandledOnUtc { get; set; }
+    public DateTime? ThirdAutoReminderHandledOnUtc { get; set; }
     public DateTime? FormLastSavedOnUtc { get; set; }
     public DateTime? FormSubmittedOnUtc { get; set; }
 

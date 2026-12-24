@@ -9,8 +9,9 @@ public static class RemsAutoReminderSchedule
 {
     public const int FirstDay = 3;
     public const int SecondDay = 5;
-    /// <summary>The last day the second may still go out after an outage; later than that it is not sent at all.</summary>
-    public const int LastDay = 7;
+    public const int ThirdDay = 7;
+    /// <summary>The last day the third may still go out after an outage (THF's "Day 7-10"); later than that it is not sent at all.</summary>
+    public const int LastDay = 10;
 
     private const int FromHour = 9;
     private const int ToHour = 18;
@@ -22,16 +23,18 @@ public static class RemsAutoReminderSchedule
     {
         var zone = Zone(request.TimeZoneId);
         var now = Local(nowUtc, zone);
-        if (now.Hour < FromHour || now.Hour >= ToHour || request.SecondHandledOnUtc is not null)
+        if (now.Hour < FromHour || now.Hour >= ToHour || request.ThirdHandledOnUtc is not null)
         {
             return null;
         }
 
+        // After an outage only the latest one due goes; the ones it overtook are never sent.
         var sent = Local(request.InviteSentOnUtc, zone).Date;
         var day = (now.Date - sent).Days;
         var (reminder, dueDay) = day switch
         {
-            >= SecondDay and <= LastDay => ((RemsAutoReminder?)RemsAutoReminder.Second, SecondDay),
+            >= ThirdDay and <= LastDay => ((RemsAutoReminder?)RemsAutoReminder.Third, ThirdDay),
+            >= SecondDay and < ThirdDay when request.SecondHandledOnUtc is null => (RemsAutoReminder.Second, SecondDay),
             >= FirstDay and < SecondDay when request.FirstHandledOnUtc is null => (RemsAutoReminder.First, FirstDay),
             _ => (null, 0),
         };

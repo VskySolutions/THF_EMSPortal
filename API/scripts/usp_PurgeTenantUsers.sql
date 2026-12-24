@@ -67,8 +67,17 @@ BEGIN
         RETURN;
     END;
 
+    -- Every column of a request, or of its rows, that is a foreign key to a user. A request of another
+    -- tenant naming one of them stops the purge here as well, rather than half way through it.
     IF EXISTS (SELECT 1 FROM dbo.REMS r JOIN #U u
-               ON u.Id IN (r.CreatedById, r.EngagementExecutiveId, r.BillingManagerId, r.DepartmentDirectorId))
+               ON u.Id IN (r.CreatedById, r.EngagementExecutiveId, r.BillingManagerId, r.DepartmentDirectorId,
+                           r.AdminAssignedToId, r.OnBehalfOfUserId, r.InviteSentByUserId, r.IntakeCompletedByUserId,
+                           r.MaconomyJobSyncedById))
+       OR EXISTS (SELECT 1 FROM dbo.REMS_ApprovalTask x    JOIN #U u ON u.Id = x.ApproverId)
+       OR EXISTS (SELECT 1 FROM dbo.REMS_Approver x        JOIN #U u ON u.Id = x.UserId)
+       OR EXISTS (SELECT 1 FROM dbo.REMS_CommissionSplit x JOIN #U u ON u.Id = x.EmployeeId)
+       OR EXISTS (SELECT 1 FROM dbo.REMS_StatusHistory x   JOIN #U u ON u.Id IN (x.ChangedByUserId, x.ReturnedToUserId))
+       OR EXISTS (SELECT 1 FROM dbo.REMS_TaxDueDate x      JOIN #U u ON u.Id = x.OverriddenByUserId)
     BEGIN
         RAISERROR(N'Requests still name these users. Run usp_RemsPurgeAllData for the tenant first.', 16, 1);
         RETURN;
@@ -83,6 +92,8 @@ BEGIN
     UPDATE c SET CSEId = NULL, CSESetByRemsId = NULL FROM dbo.Client c JOIN #U u ON u.Id = c.CSEId;
     DELETE x FROM dbo.UserImportRows x WHERE @TenantId IS NULL OR x.TenantId = @TenantId;
     DELETE x FROM dbo.UserImports x    WHERE @TenantId IS NULL OR x.TenantId = @TenantId;
+    -- Another tenant's import may have created the account: its log row stays, without the user.
+    UPDATE x SET CreatedUserId = NULL FROM dbo.UserImportRows x JOIN #U u ON u.Id = x.CreatedUserId;
     DELETE x FROM dbo.RefreshTokens x           JOIN #U u ON u.Id = x.UserId;
     DELETE x FROM dbo.Notifications x           JOIN #U u ON u.Id = x.UserId;
     DELETE x FROM dbo.NotificationPreferences x JOIN #U u ON u.Id = x.UserId;

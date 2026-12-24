@@ -15,8 +15,8 @@ using Microsoft.Extensions.Options;
 namespace EmsPortal.Infrastructure.Jobs;
 
 /// <summary>
-/// Hourly sweep that reminds clients who have not submitted their COP form, on the third and the fifth day
-/// after it went out (<see cref="RemsAutoReminderSchedule"/>). Each request is handled in its own scope, so
+/// Hourly sweep that reminds clients who have not submitted their COP form, on the third, fifth and seventh
+/// day after it went out (<see cref="RemsAutoReminderSchedule"/>). Each request is handled in its own scope, so
 /// one failure leaves the next untouched; whatever could not be sent is looked at again in an hour.
 /// </summary>
 public sealed class RemsAutoReminderJob
@@ -109,9 +109,12 @@ public sealed class RemsAutoReminderJob
             return false;
         }
 
-        var key = reminder == RemsAutoReminder.First
-            ? EmailTemplateKey.RemsFormFirstAutoReminder
-            : EmailTemplateKey.RemsFormSecondAutoReminder;
+        var key = reminder switch
+        {
+            RemsAutoReminder.First => EmailTemplateKey.RemsFormFirstAutoReminder,
+            RemsAutoReminder.Second => EmailTemplateKey.RemsFormSecondAutoReminder,
+            _ => EmailTemplateKey.RemsFormThirdAutoReminder,
+        };
         var tenant = await services.GetRequiredService<ITenantRepository>().GetByIdAsync(candidate.TenantId, cancellationToken);
         var model = CommonEmailPlaceholders.Merge(new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {

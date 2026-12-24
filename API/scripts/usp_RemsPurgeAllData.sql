@@ -54,9 +54,9 @@ GO
                          signed client acceptance forms, purchase orders. Off: it removes the DB rows
                          only — the stored files are not this script's to delete, and orphaned Media
                          is harmless.
-   @IncludeEmailLogs     (default ON)  The Email Log's rows for the client form emails: invitation,
-                                       reminder, the staff "form submitted" notice and the client's
-                                       confirmation. The log has no request key, so they are found by
+   @IncludeEmailLogs     (default ON)  The Email Log's rows for the request emails: invitation, reminders
+                                       (by hand and automatic), the staff "form submitted" notice, the
+                                       client's confirmation and the approved notice. The log has no request key, so they are found by
                                        template, tenant-wide. Invitations and password emails stay.
    @ResetNumbering       (default ON)  Request numbers (COP-n) and CL-n come from sequences (seq_RemsNumber,
                                        seq_ClientNumber), which do not move when rows go. When the
@@ -236,9 +236,10 @@ BEGIN
     DECLARE @HasEmailLogs bit = CASE WHEN OBJECT_ID(N'dbo.EmailLogs', N'U') IS NOT NULL THEN 1 ELSE 0 END;
     IF @IncludeEmailLogs = 1 AND @HasEmailLogs = 1
         INSERT INTO @Report (TableName, Rows)
-        SELECT 'EmailLogs (client form emails)', COUNT(*) FROM dbo.EmailLogs l
+        SELECT 'EmailLogs (request emails)', COUNT(*) FROM dbo.EmailLogs l
         WHERE (@TenantId IS NULL OR l.TenantId = @TenantId)
-          AND l.TemplateKey IN (N'RemsFormLink', N'RemsFormReminder', N'RemsFormSubmitted', N'RemsFormReceived');
+          AND l.TemplateKey IN (N'RemsFormLink', N'RemsFormReminder', N'RemsFormSubmitted', N'RemsFormReceived',
+                                N'RemsFormFirstAutoReminder', N'RemsFormSecondAutoReminder', N'RemsFormThirdAutoReminder', N'RemsRequestApproved');
 
     -- Clients that are kept lose only the pointer to the request their intake came in on.
     IF @IncludeClients = 0
@@ -331,7 +332,8 @@ BEGIN
         IF @IncludeEmailLogs = 1 AND @HasEmailLogs = 1
             DELETE l FROM dbo.EmailLogs l
             WHERE (@TenantId IS NULL OR l.TenantId = @TenantId)
-              AND l.TemplateKey IN (N'RemsFormLink', N'RemsFormReminder', N'RemsFormSubmitted', N'RemsFormReceived');
+              AND l.TemplateKey IN (N'RemsFormLink', N'RemsFormReminder', N'RemsFormSubmitted', N'RemsFormReceived',
+                                N'RemsFormFirstAutoReminder', N'RemsFormSecondAutoReminder', N'RemsFormThirdAutoReminder', N'RemsRequestApproved');
 
         IF @IncludeSettings = 1
         BEGIN

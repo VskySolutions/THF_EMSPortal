@@ -27,6 +27,7 @@ public static class EmailSendPolicy
         EmailTemplateKey.RemsFormReminder,  // REMS external — nudge a client who has not submitted yet
         EmailTemplateKey.RemsFormFirstAutoReminder,  // REMS external — automatic reminder to the client, day 3
         EmailTemplateKey.RemsFormSecondAutoReminder, // REMS external — automatic reminder to the client, day 5
+        EmailTemplateKey.RemsFormThirdAutoReminder,  // REMS external — automatic reminder to the client, day 7
         EmailTemplateKey.RemsFormSubmitted, // REMS external — form submitted to Admin + CSE
         EmailTemplateKey.RemsFormReceived,  // REMS external — confirmation to the client who submitted the form
         EmailTemplateKey.RemsRequestApproved, // REMS internal — approvers, Engagement Executive and Billing Manager, once fully approved

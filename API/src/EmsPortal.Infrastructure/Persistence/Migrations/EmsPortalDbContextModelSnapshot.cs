@@ -3187,6 +3187,9 @@ namespace EmsPortal.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("ThirdAutoReminderHandledOnUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<Guid>("TypeId")
                         .HasColumnType("uniqueidentifier");
 

@@ -1013,7 +1013,7 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(r => !r.Deleted && r.IsAutoReminderOn && r.InviteCode != null && r.FormSubmittedOnUtc == null
-                && r.SecondAutoReminderHandledOnUtc == null
+                && r.ThirdAutoReminderHandledOnUtc == null
                 && r.InviteSentOnUtc >= sentFromUtc && r.InviteSentOnUtc <= sentToUtc
                 && r.Status!.Value == RemsRequestStatuses.AwaitingCustomer)
             .Join(
@@ -1021,7 +1021,7 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
                 r => r.TenantId, t => t.Id,
                 (r, t) => new RemsAutoReminderCandidate(
                     r.Id, r.TenantId, t.TimeZoneId, r.InviteSentOnUtc!.Value,
-                    r.FirstAutoReminderHandledOnUtc, r.SecondAutoReminderHandledOnUtc,
+                    r.FirstAutoReminderHandledOnUtc, r.SecondAutoReminderHandledOnUtc, r.ThirdAutoReminderHandledOnUtc,
                     // An automatic one has no author.
                     r.EmailEvents
                         .Where(e => !e.Deleted && e.EventType == RemsFormEmailEventType.Reminder && e.CreatedById != null)
@@ -1032,12 +1032,16 @@ internal sealed class RemsRequestRepository : IRemsRequestRepository
         Guid remsId, RemsAutoReminder reminder, DateTime nowUtc, CancellationToken cancellationToken = default)
     {
         var owed = Requests.Where(r => r.Id == remsId && r.FormSubmittedOnUtc == null
-            && r.SecondAutoReminderHandledOnUtc == null
+            && r.ThirdAutoReminderHandledOnUtc == null
             && r.Status!.Value == RemsRequestStatuses.AwaitingCustomer);
-        var claimed = reminder == RemsAutoReminder.First
-            ? await owed.Where(r => r.FirstAutoReminderHandledOnUtc == null)
-                .ExecuteUpdateAsync(s => s.SetProperty(r => r.FirstAutoReminderHandledOnUtc, nowUtc), cancellationToken)
-            : await owed.ExecuteUpdateAsync(s => s.SetProperty(r => r.SecondAutoReminderHandledOnUtc, nowUtc), cancellationToken);
+        var claimed = reminder switch
+        {
+            RemsAutoReminder.First => await owed.Where(r => r.FirstAutoReminderHandledOnUtc == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.FirstAutoReminderHandledOnUtc, nowUtc), cancellationToken),
+            RemsAutoReminder.Second => await owed.Where(r => r.SecondAutoReminderHandledOnUtc == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.SecondAutoReminderHandledOnUtc, nowUtc), cancellationToken),
+            _ => await owed.ExecuteUpdateAsync(s => s.SetProperty(r => r.ThirdAutoReminderHandledOnUtc, nowUtc), cancellationToken),
+        };
         return claimed == 1;
     }
 
